@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Halcor changelog</title><link>https://halcor.tech/changelog</link><description>Every Halcor release, one dated entry per change.</description><language>en</language><lastBuildDate>Mon, 07 Dec 2026 09:00:00 +0000</lastBuildDate><atom:link href="https://halcor.tech/changelog.xml" rel="self" type="application/rss+xml"/><item><title>Kalvion is now Halcor</title><link>https://halcor.tech/changelog#2026-12-07</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-12-07</guid><pubDate>Mon, 07 Dec 2026 09:00:00 +0000</pubDate><description>- New name: Halcor (formerly Kalvion). Same team, same API, same tools
+- New logo and a new interface: teal accent, new type and sharper shapes
+- Existing API keys keep working
+- The token section was removed from the site</description></item><item><title>Halcor Tools, Readiness Check and plan PDF</title><link>https://halcor.tech/changelog#2026-11-30</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-11-30</guid><pubDate>Mon, 30 Nov 2026 09:00:00 +0000</pubDate><description>- Halcor Tools: ask a document and get the exact quote it used, checked against your text
+- Summarize notes or threads into key points and action items with owner and due date, only when your text says them
+- Extract to table: name the fields, get rows, download CSV; values not found in your text are highlighted
+- Tools API: POST /api/v1/tools/ask, /summarize and /extract with your key
+- AI Readiness Check: nine questions, a score out of 100, your weakest areas and three next steps
+- Download any build plan from the Project Scoper as a PDF proposal
+Commit: https://github.com/kalvionhq/kalvion/commit/d4bf10d9153d0fa101bd2c87a02d87abf43ee1c3</description></item><item><title>Scoper, ROI, use cases and insights</title><link>https://halcor.tech/changelog#2026-11-28</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-11-28</guid><pubDate>Sat, 28 Nov 2026 09:00:00 +0000</pubDate><description>- Project Scoper: describe a business problem and get a build plan with steps, integrations, timeline and engagement model in seconds
+- Send the plan to the Halcor team in one tap, or share it with your team by link
+- ROI Calculator: hours and money saved per year, payback and 3-year return
+- Use Case Library: 12 use cases across 6 industries, each one-tap to scope
+- Insights: practical guides on agents, RAG, pilots and private AI
+- API Playground with 8 ready-made agent templates and copy-paste code in curl, Python or JavaScript</description></item><item><title>Docs, dashboard and status</title><link>https://halcor.tech/changelog#2026-11-25</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-11-25</guid><pubDate>Wed, 25 Nov 2026 09:00:00 +0000</pubDate><description>- API docs with curl, Python and JavaScript examples
+- Dashboard to check your key&#x27;s usage
+- Live status page for the API and each model
+- FAQ, Terms and Privacy pages</description></item><item><title>Live demos</title><link>https://halcor.tech/changelog#2026-11-19</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-11-19</guid><pubDate>Thu, 19 Nov 2026 09:00:00 +0000</pubDate><description>- Every solution card opens a working AI demo
+- Case studies and engagement models are clickable
+- Groq added as primary model with Gemini as backup</description></item><item><title>Halcor goes live</title><link>https://halcor.tech/changelog#2026-11-18</link><guid isPermaLink="true">https://halcor.tech/changelog#2026-11-18</guid><pubDate>Wed, 18 Nov 2026 09:00:00 +0000</pubDate><description>- halcor.tech launched with HTTPS
+- Halcor API with free keys and automatic fallback
+- hello@halcor.tech</description></item></channel></rss>

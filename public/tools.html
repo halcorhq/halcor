@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbf6ec">
+<title>Halcor Tools · Ask, summarize and extract from your own text</title>
+<meta name="description" content="Free AI tools that work on your own text: ask a document and get a checked quote, turn notes into a summary with action items, or pull a table out of messy text and download it as CSV.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Halcor">
+<meta property="og:title" content="Halcor Tools · Ask, summarize and extract from your own text">
+<meta property="og:description" content="Free AI tools that work on your own text: ask a document and get a checked quote, turn notes into a summary with action items, or pull a table out of messy text and download it as CSV.">
+<meta property="og:image" content="https://halcor.tech/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@halcorHQ">
+<meta name="twitter:image" content="https://halcor.tech/og.jpg">
+<link rel="icon" type="image/png" href="/mark.png">
+<link rel="alternate" type="application/rss+xml" title="Halcor changelog" href="https://halcor.tech/changelog.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kv.css">
+<style>
+.tt{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tt button{text-align:left;background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--text);cursor:pointer;font:inherit;min-width:0}
+.tt button[aria-selected="true"]{border-color:var(--gold);background:#fff0e3}
+.tt b{display:block;font-weight:500;font-size:15px}
+.tt span{display:block;color:var(--dim);font-size:13px;line-height:1.45;margin-top:4px}
+.tw{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.tw > *{min-width:0}
+textarea{resize:vertical;min-height:200px;line-height:1.55}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cnt{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.empty{color:var(--dim);font-size:15px;margin-top:14px}
+.ans{font-size:17px;line-height:1.6;margin-top:12px;overflow-wrap:anywhere}
+.quote{border-left:2px solid var(--gold-deep);padding:8px 12px;margin-top:12px;color:#2b241b;font-size:14.5px;overflow-wrap:anywhere}
+.chk{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:4px 8px;border-radius:999px;margin-top:10px}
+.chk.ok{background:#e3f4e8;color:#1f8a4c}.chk.warn{background:#fff3d6;color:#9a6a00}
+.res ul,.res ol{margin:8px 0 0 18px;line-height:1.6}
+.res h3{font-weight:400;font-size:13px;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-top:16px}
+.tbl{overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:12px}
+.tbl table{border-collapse:collapse;width:100%;font-size:13.5px}
+.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+.tbl th{font-family:var(--mono);font-size:11px;color:var(--dim);font-weight:400}
+.tbl td.u{background:#fff3d6;color:#9a6a00}
+.tbl td.n{color:#555}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.file{font-size:13px;color:var(--dim)}
+.file input{display:none}
+.file span{cursor:pointer;text-decoration:underline}
+@media (max-width:900px){.tw{grid-template-columns:1fr}.tt{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools" aria-current="page">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/status">Status</a></nav></div></header>
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Halcor Tools</span>
+    <h1 style="margin-top:14px">AI that works on <em>your own text</em></h1>
+    <p>Paste an email thread, meeting notes, a policy or a messy list. Ask it questions, get a summary with action items, or pull out a clean table. Free, no sign-up, and every answer is checked against your text.</p>
+  </div>
+
+  <div class="tt" role="tablist" id="tt">
+    <button role="tab" data-t="ask" aria-selected="true"><b>Ask a document</b><span>Answers only from your text, with the exact quote it used.</span></button>
+    <button role="tab" data-t="summarize" aria-selected="false"><b>Summarize + action items</b><span>Notes or threads into a summary, key points and who does what.</span></button>
+    <button role="tab" data-t="extract" aria-selected="false"><b>Extract to table</b><span>Name the fields you want. Get rows you can download as CSV.</span></button>
+  </div>
+
+  <div class="tw">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between"><span class="label gold" id="inLabel">Your document</span><label class="file"><input type="file" id="file" accept=".txt,.md,.csv,.json,.html,.eml,text/*"><span>Load a text file</span></label></div>
+      <textarea id="text" maxlength="12000" style="margin-top:10px" placeholder="Paste text here"></textarea>
+      <div class="row" style="justify-content:space-between;margin-top:6px"><button class="mini" type="button" id="sample">Try an example</button><span class="cnt"><span id="cnt">0</span> / 12,000</span></div>
+      <label id="qWrap" style="margin-top:12px;display:block">Your question<input id="q" maxlength="500" placeholder="e.g. How many days do customers have to ask for a refund?"></label>
+      <label id="fWrap" style="margin-top:12px;display:none">Fields to extract, separated by commas<input id="fields" maxlength="600" placeholder="name, email, company"></label>
+      <div class="acts"><button class="btn" id="go" type="button">Run ▸</button></div>
+      <p class="msg" id="msg" style="margin-top:12px"></p>
+      <p class="label" style="margin-top:6px">Free · 20 runs a day · Halcor does not store your text · don't paste passwords</p>
+    </div>
+    <div class="panel res" aria-live="polite">
+      <div class="row" style="justify-content:space-between"><span class="label gold">Result</span><span class="pill" id="meta" hidden></span></div>
+      <div id="out"><p class="empty">Your result appears here.</p></div>
+      <div class="acts" id="acts" hidden></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">How the checks work</span>
+    <div class="two" style="margin-top:10px">
+      <p style="color:var(--dim)"><b style="color:var(--text);font-weight:500">Ask a document</b> must return a quote from your text. Halcor then searches your text for that quote. If it is there, you see <span class="chk ok">✓ Quote found in your text</span>. If not, you see a warning so you know to double-check.</p>
+      <p style="color:var(--dim)"><b style="color:var(--text);font-weight:500">Extract to table</b> checks every value against your text. Values that don't appear word for word, such as a reformatted date or a guess, are <span class="chk warn">highlighted</span> for you to review.</p>
+    </div>
+    <p style="color:var(--dim);margin-top:12px">Developers can call the same tools with an API key: <a class="gold" href="/docs#tools">POST /api/v1/tools/{ask|summarize|extract}</a>.</p>
+  </div>
+</main>
+<script src="/kv-plan.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, esc=KVPlan.esc, tool='ask', last=null;
+  var SAMPLES={
+    ask:{text:"Returns and refunds\n\nYou can return most items within 30 days of delivery for a full refund. Items must be unused and in their original packaging. Sale items marked \"final sale\" cannot be returned.\n\nTo start a return, open your order in your account and choose \"Return item\". We email a prepaid label within 1 business day. Refunds go back to the original payment method within 5 to 7 business days after we receive the item. Original shipping fees are not refunded, except when the item arrived damaged or was the wrong item.\n\nExchanges: we don't offer direct exchanges. Return the item and place a new order.",q:"Do I get my shipping fee back if the item arrived damaged?"},
+    summarize:{text:"Weekly ops sync, Monday\nAttendees: Rachel (ops lead), Marcus (support), Sarah (finance)\n\nRachel: refund requests went up after the price change last week. Support queue is at 340 open tickets, up from 210.\nMarcus: most new tickets ask the same three things: refund timing, how to cancel, and the new price. A saved reply for those would cut the queue a lot. I can write them by Wednesday.\nSarah: refunds over USD 200 still need finance approval and that is slowing things down. Proposal: raise the auto-approval limit to USD 300 for one month and review the numbers after.\nRachel: agreed. Sarah to update the limit in the billing tool today. Rachel will post the new price FAQ on the help center by Thursday.\nNext sync: next Monday, same time.",q:""},
+    extract:{text:"Hi team, here are the leads from yesterday's event:\n- Daniel Brooks, Head of Ops at Northline Freight, daniel.b@northlinefreight.com, wants a demo next week\n- Maria Chen (CTO, Nimbus Health) maria@nimbushealth.io, interested in private AI, budget approved\n- Lucas from Harbor Coffee Co., no email yet, call him at +1 415 555 0199\n- Jess Walker, jess.walker@brightcart.com, BrightCart, asked for pricing",fields:"name, role, company, email, phone, next step"}
+  };
+  function setTool(t){
+    tool=t; [].forEach.call($('tt').children,function(b){b.setAttribute('aria-selected',b.dataset.t===t)});
+    $('qWrap').style.display=t==='ask'?'block':'none'; $('fWrap').style.display=t==='extract'?'block':'none';
+    $('inLabel').textContent=t==='ask'?'Your document':t==='summarize'?'Notes, thread or article':'Text with the data';
+    $('out').innerHTML='<p class="empty">Your result appears here.</p>'; $('acts').hidden=true; $('meta').hidden=true; $('msg').textContent='';
+  }
+  $('tt').onclick=function(e){var b=e.target.closest('[data-t]'); if(b) setTool(b.dataset.t)};
+  function cnt(){$('cnt').textContent=$('text').value.length.toLocaleString('en-US')}
+  $('text').addEventListener('input',cnt);
+  $('sample').onclick=function(){var s=SAMPLES[tool]; $('text').value=s.text; if(tool==='ask') $('q').value=s.q; if(tool==='extract') $('fields').value=s.fields; cnt()};
+  $('file').onchange=function(){
+    var f=this.files[0]; if(!f) return;
+    if(f.size>2e6){ $('msg').className='msg err'; $('msg').textContent='That file is too big. Paste the part you need instead.'; return }
+    var r=new FileReader(); r.onload=function(){ var t=String(r.result); $('text').value=t.slice(0,12000); cnt(); $('msg').className='msg'; $('msg').textContent=t.length>12000?'Loaded the first 12,000 characters of '+f.name+'.':'Loaded '+f.name+'.' }; r.readAsText(f);
+  };
+  function btn(label,fn){var b=document.createElement('button'); b.className='mini'; b.type='button'; b.textContent=label; b.onclick=function(){fn(b,label)}; $('acts').appendChild(b)}
+  function csv(res){
+    var q=function(v){v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+    return [res.fields.map(q).join(',')].concat(res.rows.map(function(r){return res.fields.map(function(f){return q(r[f])}).join(',')})).join('\n');
+  }
+  function show(d){
+    var r=d.result, h='';
+    $('acts').innerHTML=''; $('acts').hidden=false;
+    if(tool==='ask'){
+      h='<div class="ans">'+esc(r.answer)+'</div>';
+      if(r.found && r.quote){ h+='<div class="quote">“'+esc(r.quote)+'”</div>'+(r.quote_verified?'<span class="chk ok">✓ Quote found in your text</span>':'<span class="chk warn">⚠ Quote not found word for word. Check your text before relying on this.</span>') }
+      else if(!r.found) h+='<span class="chk warn">Not in your text</span>';
+      btn('Copy answer',function(b,l){KVPlan.copy(r.answer+(r.quote?'\n\n"'+r.quote+'"':''),b,l)});
+    } else if(tool==='summarize'){
+      h='<p class="ans">'+esc(r.summary)+'</p>';
+      if(r.key_points.length) h+='<h3>Key points</h3><ul>'+r.key_points.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>';
+      h+='<h3>Action items</h3>'+(r.action_items.length?'<div class="tbl"><table><tr><th>Task</th><th>Owner</th><th>Due</th></tr>'+r.action_items.map(function(a){return '<tr><td style="white-space:normal">'+esc(a.task)+'</td><td'+(a.owner?'':' class="n"')+'>'+esc(a.owner||'not stated')+'</td><td'+(a.due?'':' class="n"')+'>'+esc(a.due||'not stated')+'</td></tr>'}).join('')+'</table></div>':'<p class="empty" style="margin-top:6px">No action items in this text.</p>');
+      var txt=r.summary+(r.key_points.length?'\n\nKey points\n'+r.key_points.map(function(x){return '- '+x}).join('\n'):'')+(r.action_items.length?'\n\nAction items\n'+r.action_items.map(function(a){return '- '+a.task+(a.owner?' ('+a.owner+')':'')+(a.due?' · due '+a.due:'')}).join('\n'):'');
+      btn('Copy summary',function(b,l){KVPlan.copy(txt,b,l)});
+    } else {
+      if(!r.rows.length) h='<p class="empty">None of those fields were found in your text.</p>';
+      else {
+        var u=0;
+        h='<div class="tbl"><table><tr>'+r.fields.map(function(f){return '<th>'+esc(f)+'</th>'}).join('')+'</tr>'+r.rows.map(function(row){return '<tr>'+r.fields.map(function(f){var bad=row._unverified.indexOf(f)>-1; if(bad) u++; return '<td class="'+(row[f]==null?'n':bad?'u':'')+'">'+(row[f]==null?'—':esc(row[f]))+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>';
+        h+='<p class="label" style="margin-top:10px">'+r.rows.length+' row'+(r.rows.length>1?'s':'')+(u?' · '+u+' highlighted value'+(u>1?'s':'')+' not found word for word, please check':' · every value found in your text')+'</p>';
+        btn('Download CSV',function(){var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv(r)],{type:'text/csv'})); a.download='halcor-extract.csv'; document.body.appendChild(a); a.click(); a.remove()});
+        btn('Copy JSON',function(b,l){KVPlan.copy(JSON.stringify(r.rows.map(function(x){var o={}; r.fields.forEach(function(f){o[f]=x[f]}); return o}),null,2),b,l)});
+      }
+    }
+    $('out').innerHTML=h;
+    $('meta').hidden=false; $('meta').textContent=(d.latency_ms/1000).toFixed(1)+'s';
+  }
+  $('go').onclick=function(){
+    var t=$('text').value.trim(), b=this, body={tool:tool,text:t};
+    if(tool==='ask') body.question=$('q').value.trim();
+    if(tool==='extract') body.fields=$('fields').value.split(',').map(function(x){return x.trim()}).filter(Boolean);
+    b.disabled=true; $('msg').className='msg'; $('msg').innerHTML='<span class="spin"></span> Working on your text…'; $('acts').hidden=true;
+    fetch('/api/tool',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.error){ $('msg').className='msg err'; $('msg').textContent=d.error.message; return }
+        show(d); $('msg').textContent='Done · '+d.runs_left_today+' free runs left today.';
+        if(window.innerWidth<900) $('out').scrollIntoView({behavior:'smooth',block:'start'});
+      })
+      .catch(function(){ $('msg').className='msg err'; $('msg').textContent='Could not reach Halcor. Check your connection and try again.' })
+      .then(function(){ b.disabled=false });
+  };
+  try{var p=new URLSearchParams(location.search).get('tool'); if(p&&SAMPLES[p]) setTool(p)}catch(e){}
+})();
+</script>
+<footer class="foot"><div class="wrap"><a class="logo" href="/"><img src="/mark.png" alt="" style="width:26px;height:26px"><b style="font-size:12px">HALCOR</b></a><nav><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/status">Status</a><a href="/changelog">Changelog</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a></nav><span class="label">© 2026 Halcor</span></div><div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div></footer>
+</body>
+</html>

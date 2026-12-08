@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbf6ec">
+<title>Halcor Dashboard</title>
+<meta name="description" content="Check your Halcor API key: requests left today and usage over the last 7 or 30 days.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Halcor">
+<meta property="og:title" content="Halcor Dashboard">
+<meta property="og:description" content="Check your Halcor API key: requests left today and usage over the last 7 or 30 days.">
+<meta property="og:image" content="https://halcor.tech/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@halcorHQ">
+<meta name="twitter:image" content="https://halcor.tech/og.jpg">
+<link rel="icon" type="image/png" href="/mark.png">
+<link rel="alternate" type="application/rss+xml" title="Halcor changelog" href="https://halcor.tech/changelog.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kv.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stat b{display:block;font-weight:300;font-size:44px;letter-spacing:-.04em;margin-top:8px;font-variant-numeric:tabular-nums}
+.meter{height:8px;border-radius:999px;background:#ece3d3;overflow:hidden;margin-top:14px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#e0400c,#ff5a1f);width:0;transition:width .6s}
+.chart{display:flex;align-items:flex-end;gap:6px;height:180px;margin-top:20px;padding-bottom:22px;position:relative;border-bottom:1px solid var(--line)}
+.bar{flex:1;background:linear-gradient(180deg,#ff5a1f,#f0a070);border-radius:6px 6px 2px 2px;min-height:2px;position:relative}
+.bar span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap}
+.bar em{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-style:normal;font-size:10px;color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row label{flex:1;min-width:240px}
+#out{display:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 20px;font-size:15px;margin-top:6px}
+.kv dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-top:3px}
+.kv dd{margin:0;overflow-wrap:anywhere}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard" aria-current="page">Dashboard</a><a href="/status">Status</a></nav></div></header>
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Your key</span>
+    <h1 style="margin-top:14px">API <em>dashboard</em></h1>
+    <p>Paste your key to see what is left today and how you have used it. Your key stays in this browser.</p>
+  </div>
+  <div class="panel">
+    <form class="row" id="f">
+      <label for="key">API key<input id="key" placeholder="kv_live_…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn" type="submit" id="go">Show usage</button>
+    </form>
+    <p class="msg" id="msg" style="margin-top:10px">No key yet? <a href="/#api" class="gold">Get one free in 30 seconds</a>.</p>
+  </div>
+  <div id="out">
+    <div class="grid" style="margin-top:14px">
+      <div class="panel stat"><span class="label">Used today</span><b id="used">0</b><div class="meter"><i id="meter"></i></div></div>
+      <div class="panel stat"><span class="label">Left today</span><b id="left">0</b><span class="label" style="display:block;margin-top:14px" id="reset">Resets at 00:00 UTC</span></div>
+      <div class="panel"><span class="label">Key</span><dl class="kv" style="margin-top:14px"><dt>Status</dt><dd id="st"></dd><dt>Key</dt><dd id="pf"></dd><dt>Email</dt><dd id="em"></dd><dt>Since</dt><dd id="since"></dd></dl></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="label gold">Requests per day</span><span><button class="mini" type="button" data-days="7">7 days</button> <button class="mini" type="button" data-days="30">30 days</button></span></div>
+      <div class="chart" id="chart" role="img" aria-label="Requests per day"></div>
+    </div>
+    <p style="margin-top:16px"><button class="mini" type="button" id="forget">Forget key on this device</button></p>
+  </div>
+</main>
+<script>
+(function(){
+  var keyIn=document.getElementById('key'), msg=document.getElementById('msg'), days=7;
+  try{ keyIn.value=localStorage.getItem('kv_key')||''; }catch(e){}
+  function load(){
+    var k=keyIn.value.trim();
+    if(!/^kv_live_/.test(k)){ msg.className='msg err'; msg.textContent='Paste a key that starts with kv_live_.'; return; }
+    if(location.protocol.indexOf('http')!==0){ msg.className='msg err'; msg.textContent='Open this page on halcor.tech.'; return; }
+    msg.className='msg'; msg.innerHTML='<span class="spin"></span> Loading…';
+    fetch('/api/v1/usage/history?days='+days,{headers:{Authorization:'Bearer '+k}})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(d.error){ msg.className='msg err'; msg.textContent=d.error.message; document.getElementById('out').style.display='none'; return; }
+        try{ localStorage.setItem('kv_key',k); }catch(e){}
+        msg.className='msg'; msg.textContent='';
+        document.getElementById('out').style.display='block';
+        document.getElementById('used').textContent=d.today;
+        document.getElementById('left').textContent=Math.max(0,d.daily_limit-d.today);
+        document.getElementById('meter').style.width=Math.min(100,d.today/d.daily_limit*100)+'%';
+        document.getElementById('st').innerHTML='<span class="dot '+(d.status==='active'?'ok':'warn')+'"></span> '+d.status;
+        document.getElementById('pf').textContent=d.prefix+'…';
+        document.getElementById('em').textContent=d.email;
+        document.getElementById('since').textContent=(d.created_at||'').slice(0,10);
+        var max=Math.max(1,Math.max.apply(null,d.history.map(function(h){return h.requests;})));
+        document.getElementById('chart').innerHTML=d.history.map(function(h,i){
+          var lbl=(days<=7||i%5===0||i===d.history.length-1)?h.date.slice(5):'';
+          return '<div class="bar" style="height:'+(h.requests/max*100)+'%" title="'+h.date+': '+h.requests+'">'+(h.requests&&days<=7?'<em>'+h.requests+'</em>':'')+'<span>'+lbl+'</span></div>';
+        }).join('');
+      })
+      .catch(function(){ msg.className='msg err'; msg.textContent='Could not reach the API. Try again.'; });
+  }
+  document.getElementById('f').addEventListener('submit',function(e){ e.preventDefault(); load(); });
+  document.querySelectorAll('[data-days]').forEach(function(b){ b.onclick=function(){ days=+b.dataset.days; load(); }; });
+  document.getElementById('forget').onclick=function(){ try{ localStorage.removeItem('kv_key'); }catch(e){} keyIn.value=''; document.getElementById('out').style.display='none'; msg.textContent='Key removed from this device.'; };
+  if(keyIn.value) load();
+})();
+</script>
+<footer class="foot"><div class="wrap"><a class="logo" href="/"><img src="/mark.png" alt="" style="width:26px;height:26px"><b style="font-size:12px">HALCOR</b></a><nav><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/status">Status</a><a href="/changelog">Changelog</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a></nav><span class="label">© 2026 Halcor</span></div><div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div></footer>
+</body>
+</html>

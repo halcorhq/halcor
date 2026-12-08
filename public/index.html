@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbf6ec">
+<title>Halcor Engineering</title>
+<meta name="description" content="Halcor is an AI engineering studio. One small pod scopes, builds and deploys production AI systems for companies.">
+<link rel="canonical" href="https://halcor.tech/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Halcor">
+<meta property="og:url" content="https://halcor.tech/">
+<meta property="og:title" content="Halcor — Production AI, shipped in days">
+<meta property="og:description" content="AI engineering studio for agents, RAG and LLMOps, with a live API you can try today.">
+<meta property="og:image" content="https://halcor.tech/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Halcor gold K logo with the line Production AI, shipped in days">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@halcorHQ">
+<meta name="twitter:title" content="Halcor — Production AI, shipped in days">
+<meta name="twitter:description" content="AI engineering studio for agents, RAG and LLMOps, with a live API you can try today.">
+<meta name="twitter:image" content="https://halcor.tech/og.jpg">
+<link rel="icon" type="image/png" href="/mark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a dark instrument. A live contour-field shader under the hero, numbered sections, hairline rules, one cold teal accent. */
+:root{
+  --void:#fbf6ec;
+  --panel:#fffdf8;
+  --line:#e8dfcf;
+  --text:#17130e;
+  --dim:#6f6658;
+  --gold:#ff5a1f;
+  --gold-deep:#e0400c;
+  --sans:"Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --serif:"Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans);font-weight:300;font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--gold);color:var(--void)}
+:focus-visible{outline:1px solid var(--gold);outline-offset:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+.label{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.gold{color:var(--gold)}
+h1,h2,h3{margin:0;font-weight:400;letter-spacing:-.035em;line-height:1;text-wrap:balance}
+h2{font-size:clamp(34px,5.4vw,68px)}
+h3{font-size:21px;letter-spacing:-.015em;line-height:1.2;font-weight:500}
+em{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-.01em;color:var(--gold)}
+p{margin:0;max-width:60ch}
+
+/* Logo */
+.logo{display:flex;align-items:center;gap:12px}
+.logo .mark{width:36px;height:36px;flex:none;display:block;filter:drop-shadow(0 0 12px rgba(255,90,31,.28))}
+.logo .word{font-family:var(--sans);font-weight:500;font-size:15px;letter-spacing:.42em;padding-left:2px}
+.logo .word small{display:block;font-family:var(--mono);font-weight:400;font-size:8.5px;letter-spacing:.38em;color:var(--dim);margin-top:2px}
+
+/* Nav */
+.nav{position:fixed;inset:0 0 auto 0;z-index:30;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+.nav.solid{background:rgba(251,246,236,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:72px;gap:16px}
+.menu{display:flex;align-items:center;gap:30px}
+.menu a{font-size:13px;color:var(--dim);transition:color .2s}
+.menu a:hover{color:var(--text)}
+.menu a.btn{color:var(--void)}
+.menu a.btn:hover{color:var(--gold)}
+.btn{display:inline-flex;align-items:center;gap:10px;font-family:var(--sans);font-size:13px;font-weight:500;padding:12px 20px;border-radius:999px;border:1px solid var(--gold);color:var(--void);background:var(--gold);cursor:pointer;transition:background .25s,color .25s}
+.btn:hover{background:transparent;color:var(--gold)}
+.btn.line{background:transparent;color:var(--text);border-color:#ddd3c2}
+.btn.line:hover{border-color:var(--gold);color:var(--gold)}
+@media (max-width:860px){.menu a:not(.btn){display:none}}
+
+/* Hero */
+.hero{position:relative;min-height:min(100svh,920px);display:flex;align-items:flex-end;overflow:hidden;border-bottom:1px solid var(--line)}
+#field{position:absolute;inset:0;width:100%;height:100%;display:block;background:radial-gradient(120% 80% at 70% 30%,#fff1df 0%,var(--void) 60%)}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(251,246,236,.55) 0%,rgba(251,246,236,0) 30%,rgba(251,246,236,0) 55%,rgba(251,246,236,.92) 100%);pointer-events:none}
+.hero .wrap{position:relative;z-index:2;width:100%;padding-top:140px;padding-bottom:56px}
+.hud{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:40px}
+.hud span{display:inline-flex;align-items:center;gap:8px}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px var(--gold)}
+.hero h1{font-size:clamp(50px,9.6vw,148px);font-weight:300;letter-spacing:-.055em;line-height:.92;max-width:12ch}
+.hero-foot{margin-top:44px;display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end}
+.hero-foot p{color:#4d463c;font-size:18px;max-width:46ch}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+@media (max-width:760px){.hero-foot{grid-template-columns:1fr}}
+
+/* Metrics strip */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.metric{padding:30px 24px;border-left:1px solid var(--line)}
+.metric:first-child{border-left:0}
+.metric b{display:block;font-weight:300;font-size:clamp(30px,3.6vw,46px);letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-top:10px}
+.metric b sup{font-family:var(--mono);font-size:12px;color:var(--gold);letter-spacing:.04em;margin-left:4px;vertical-align:super}
+@media (max-width:760px){.metrics{grid-template-columns:1fr 1fr}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}}
+
+/* Sections */
+section{padding:120px 0;border-bottom:1px solid var(--line)}
+.sec-head{display:grid;grid-template-columns:220px 1fr;gap:24px;margin-bottom:64px}
+.sec-head .num{font-family:var(--mono);font-size:12px;color:var(--gold);letter-spacing:.12em}
+.sec-head p{margin-top:22px;color:var(--dim);font-size:17px}
+@media (max-width:860px){section{padding:88px 0}.sec-head{grid-template-columns:1fr;gap:12px;margin-bottom:44px}}
+
+/* Principles */
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.ledger > div{background:var(--panel);padding:34px}
+.ledger ul{list-style:none;padding:0;margin:20px 0 0}
+.ledger li{display:flex;gap:16px;padding:15px 0;border-top:1px solid var(--line);font-size:16px}
+.ledger li i{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--gold);padding-top:3px;min-width:18px}
+.ledger .out li{color:var(--dim)}
+.ledger .out li i{color:#8a7f6e}
+@media (max-width:760px){.ledger{grid-template-columns:1fr}}
+
+/* Solutions */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;display:flex;flex-direction:column;gap:16px;min-height:290px;overflow:hidden;transition:border-color .3s,transform .3s}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),rgba(255,90,31,.10),transparent 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.card:hover{border-color:#f1c9a8}
+.card:hover::before{opacity:1}
+.card .idx{display:flex;justify-content:space-between}
+.card p{color:var(--dim);font-size:15px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:#4d463c}
+@media (max-width:960px){.grid3{grid-template-columns:1fr 1fr}}
+@media (max-width:620px){.grid3{grid-template-columns:1fr}.card{min-height:0}}
+
+/* Pod */
+.pod{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.member{border-top:1px solid #ddd3c2;padding-top:24px;display:flex;flex-direction:column;gap:14px}
+.member .mono-av{width:56px;height:56px;border-radius:50%;border:1px solid #ddd3c2;display:grid;place-items:center;font-family:var(--serif);font-style:italic;font-size:24px;color:var(--gold);background:radial-gradient(circle at 30% 30%,#efe6d6,var(--panel))}
+.member p{color:var(--dim);font-size:15px}
+.podnote{margin-top:40px;display:flex;align-items:center;gap:10px}
+@media (max-width:960px){.pod{grid-template-columns:1fr 1fr;gap:32px 16px}}
+
+
+/* Pillars */
+.pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.pillar{background:var(--panel);padding:30px;display:flex;flex-direction:column;gap:14px;min-height:260px}
+.pillar .sym{font-family:var(--serif);font-style:italic;font-size:64px;line-height:1;color:var(--gold)}
+.pillar .sym sup{font-family:var(--mono);font-style:normal;font-size:11px;color:var(--dim);vertical-align:top;margin-right:6px;letter-spacing:.08em}
+.pillar p{color:var(--dim);font-size:15px;margin-top:auto}
+@media (max-width:960px){.pillars{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.pillars{grid-template-columns:1fr}.pillar{min-height:0}}
+/* Clients + stack strip */
+.strip{border-bottom:1px solid var(--line);padding:34px 0}
+.strip .row{display:grid;grid-template-columns:180px 1fr;gap:24px;align-items:center}
+.logos{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.clogo{height:54px;border:1px dashed #d9cfbd;border-radius:12px;display:grid;place-items:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:#8a7f6e;text-transform:uppercase}
+.stack{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px;color:#4d463c}
+.stack span::before{content:"◆";font-size:7px;color:var(--gold);margin-right:10px;vertical-align:middle}
+@media (max-width:860px){.strip .row{grid-template-columns:1fr;gap:14px}.logos{grid-template-columns:repeat(3,1fr)}}
+
+/* Models */
+.model{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:16px}
+.model.key{border-color:var(--gold-deep);background:linear-gradient(180deg,#fff0e3,var(--panel) 60%)}
+.model p{color:var(--dim);font-size:15px}
+.model dl{margin:auto 0 0;display:grid;grid-template-columns:auto 1fr;gap:10px 18px;padding-top:18px;border-top:1px solid var(--line);font-size:14px}
+.model dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-top:2px}
+.model dd{margin:0}
+
+/* Process */
+.timeline{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+.timeline::before{content:"";position:absolute;left:0;right:0;top:7px;height:1px;background:linear-gradient(90deg,var(--gold),#ddd3c2 70%)}
+.tstep{position:relative;padding:36px 20px 0 0}
+.tstep::before{content:"";position:absolute;top:2px;left:0;width:11px;height:11px;border-radius:50%;background:var(--void);border:1px solid var(--gold)}
+.tstep.on::before{background:var(--gold);box-shadow:0 0 14px var(--gold)}
+.tstep b{display:block;font-weight:300;font-size:40px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.tstep b small{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--dim);margin-left:4px}
+.tstep h3{font-size:17px;margin:10px 0 6px}
+.tstep p{color:var(--dim);font-size:14px}
+@media (max-width:900px){.timeline{grid-template-columns:1fr;gap:28px}.timeline::before{left:5px;right:auto;top:0;bottom:0;width:1px;height:auto;background:linear-gradient(180deg,var(--gold),#ddd3c2)}.tstep{padding:0 0 0 36px}.tstep::before{top:14px}}
+
+/* Work */
+.work .card{padding:0;min-height:0}
+.work .viz{height:210px;border-bottom:1px solid var(--line);position:relative;background:#f6efe2}
+.work .viz canvas{width:100%;height:100%;display:block}
+.work .body{padding:26px;display:flex;flex-direction:column;gap:12px;flex:1}
+.work .open{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--gold);margin-top:6px}
+
+
+/* API */
+.api{display:grid;grid-template-columns:1fr 1.15fr;gap:16px}
+.keybox{display:flex;gap:8px;align-items:center;background:#f4ede0;border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 16px;margin-top:18px}
+.keybox code{flex:1;font-family:var(--mono);font-size:13px;color:var(--gold);overflow-x:auto;white-space:nowrap}
+.keybox code.empty{color:#8a7f6e}
+.mini{font-family:var(--sans);font-size:12px;font-weight:500;padding:8px 14px;border-radius:999px;border:1px solid #ddd3c2;background:transparent;color:var(--text);cursor:pointer}
+.mini:hover{border-color:var(--gold);color:var(--gold)}
+.demo-tag{display:inline-flex;gap:8px;align-items:center;margin-top:14px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:#c2410c}
+.demo-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:#c2410c}
+pre.code{margin:0;background:#f4ede0;border:1px solid var(--line);border-radius:14px;padding:20px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:#4d463c}
+pre.code .k{color:var(--gold)}
+pre.code .c{color:#8a7f6e}
+.wl{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.wl input{flex:1;min-width:200px}
+.api > *{min-width:0}
+.keybox code{min-width:0}
+@media (max-width:900px){.api{grid-template-columns:1fr}}
+@media (max-width:480px){.wl > *{min-width:0!important;flex-basis:100%}.keybox{padding-left:12px}.keybox code{font-size:11.5px}}
+
+
+
+/* Clickable cards + detail sheet */
+.card.open-able,.model.open-able{cursor:pointer}
+.card.open-able:focus-visible,.model.open-able:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+.more{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-top:2px}
+.more::after{content:"→";font-family:var(--sans);letter-spacing:0;transition:transform .2s}
+.open-able:hover .more::after{transform:translateX(4px)}
+dialog.sheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #e3d8c6;border-radius:20px;background:var(--panel);color:var(--text);box-shadow:0 40px 120px rgba(0,0,0,.7)}
+dialog.sheet::backdrop{background:rgba(23,19,14,.72);backdrop-filter:blur(4px)}
+.sheet-in{padding:30px;display:flex;flex-direction:column;gap:18px;max-height:calc(100dvh - 26px);overflow:auto}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.sheet-head h3{font-size:clamp(28px,4vw,40px);font-weight:300;letter-spacing:-.035em;line-height:1.05;margin-top:8px}
+.x{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #ddd3c2;background:transparent;color:var(--text);font-size:20px;cursor:pointer;line-height:1}
+.x:hover{border-color:var(--gold);color:var(--gold)}
+.sheet p{color:#4d463c;margin:0;max-width:none}
+.sheet .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sheet .box{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:#f6efe2}
+.sheet ul{margin:10px 0 0;padding-left:18px;color:#4d463c}
+.sheet li{margin:4px 0}
+.demo textarea{min-height:120px;font-family:var(--mono);font-size:13.5px;line-height:1.55;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#f4ede0}
+.demo textarea:focus{border-color:var(--gold)}
+.demo-out{white-space:pre-wrap;font-family:var(--mono);font-size:13.5px;line-height:1.6;color:#2b241b;background:#f4ede0;border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-height:64px}
+.demo-out.err{color:#c2410c}
+.demo-meta{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.06em}
+.sheet-actions{display:flex;gap:10px;flex-wrap:wrap}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-1px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.note[aria-disabled="true"]{cursor:default}
+.note[aria-disabled="true"]:hover h3{color:inherit}
+.note[aria-disabled="true"] h3{color:#6f6658}
+@media (max-width:700px){.sheet .cols{grid-template-columns:1fr}.sheet-in{padding:22px}}
+
+
+/* Token */
+.token{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.token > *{min-width:0}
+.ca{display:flex;gap:8px;align-items:center;background:#f4ede0;border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 16px;margin-top:14px}
+.ca code{flex:1;min-width:0;font-family:var(--mono);font-size:13px;color:var(--gold);overflow-wrap:anywhere;word-break:break-all;line-height:1.5}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:12px 20px;margin-top:18px;font-size:15px}
+.facts dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-top:3px}
+.facts dd{margin:0}
+.warn{margin-top:18px;padding:14px 16px;border:1px solid #f0c9a0;border-radius:12px;background:#fff5e8;color:#7a4a10;font-size:14px}
+@media (max-width:860px){.token{grid-template-columns:1fr}}
+
+
+/* FAQ */
+.faq{border-top:1px solid var(--line)}
+.qa{border-bottom:1px solid var(--line)}
+.qa summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:20px 0;font-size:19px;font-weight:400}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary::after{content:"+";font-family:var(--mono);color:var(--gold);font-size:20px;transition:transform .2s}
+.qa[open] summary::after{transform:rotate(45deg)}
+.qa p{color:var(--dim);padding:0 0 20px;max-width:70ch}
+
+/* Trust */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:32px}
+.checks{list-style:none;padding:0;margin:18px 0 0}
+.checks li{padding:14px 0;border-top:1px solid var(--line);display:flex;gap:14px}
+.checks li::before{content:"";flex:none;width:6px;height:6px;margin-top:9px;border-radius:50%;background:var(--gold)}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.note{display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--line);align-items:baseline}
+.note h3{font-size:17px;transition:color .2s}
+.note:hover h3{color:var(--gold)}
+.pill{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap;color:var(--dim)}
+.pill.on{border-color:var(--gold-deep);color:var(--gold)}
+@media (max-width:860px){.split{grid-template-columns:1fr}}
+
+/* Contact */
+.contact{border-bottom:0}
+.contact h2{font-size:clamp(40px,7vw,96px);font-weight:300;letter-spacing:-.05em;max-width:14ch}
+.contact-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;margin-top:56px;align-items:start}
+.slots{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.slot{border:1px solid var(--line);border-radius:14px;padding:16px 20px;min-width:150px}
+.slot b{display:block;font-weight:300;font-size:36px;letter-spacing:-.04em;margin-top:6px}
+form{display:grid;gap:16px}
+label{display:grid;gap:8px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+input,select,textarea{font:inherit;font-family:var(--sans);font-size:15px;font-weight:300;letter-spacing:0;text-transform:none;color:var(--text);background:transparent;border:0;border-bottom:1px solid #ddd3c2;padding:10px 0;border-radius:0;width:100%}
+select option{background:var(--panel)}
+textarea{min-height:96px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-bottom-color:var(--gold)}
+.formmsg{min-height:1.4em;font-size:14px;color:var(--gold)}
+@media (max-width:860px){.contact-grid{grid-template-columns:1fr}}
+
+footer{border-top:1px solid var(--line);padding:36px 0 48px}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+footer nav{display:flex;gap:22px;flex-wrap:wrap}
+footer nav a{font-size:13px;color:var(--dim)}
+footer nav a:hover{color:var(--gold)}
+
+
+/* ===== Motion layer ===== */
+.rv{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+.rv.in{opacity:1;transform:none}
+.marq{overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);flex:1;min-width:0}
+.marq-track{display:flex;gap:28px;width:max-content;animation:marq 26s linear infinite}
+.marq-track span{white-space:nowrap}
+@keyframes marq{to{transform:translateX(-50%)}}
+.sec-head .num{position:relative;display:inline-flex;align-items:center;gap:10px}
+.sec-head .num::before{content:"";width:8px;height:8px;background:#ff5a1f;box-shadow:10px 0 #ffc21a,20px 0 #ffe7a3;margin-right:22px;animation:pxblink 1.6s steps(1) infinite}
+@keyframes pxblink{0%{box-shadow:10px 0 #ffc21a,20px 0 #ffe7a3}33%{box-shadow:10px 0 #ffe7a3,20px 0 #ffc21a}66%{box-shadow:10px 0 #ff8a1f,20px 0 #ff5a1f}}
+.px-stair i{transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1);transition-delay:calc(var(--k)*18ms)}
+.px-stair.in i{transform:scale(1)}
+.pillar .sym,.pillars .sym{background:linear-gradient(100deg,#ffc21a,#ff5a1f,#d9360b,#ffc21a);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:shine 6s linear infinite}
+@keyframes shine{to{background-position:300% 0}}
+.floatpx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.floatpx i{position:absolute;width:var(--s);height:var(--s);background:var(--c);opacity:.85;animation:drift var(--t) ease-in-out infinite alternate;animation-delay:var(--dl)}
+@keyframes drift{0%{transform:translate(0,0)}100%{transform:translate(var(--dx),var(--dy))}}
+section{position:relative}
+section>.wrap{position:relative;z-index:1}
+.falcon{display:inline-block;line-height:0}
+.falcon svg{display:block;overflow:visible}
+.falcon .f1{animation:flapA .5s steps(1) infinite}.falcon .f2{animation:flapB .5s steps(1) infinite}
+.falcon.idle .f1{animation:flapA 3.2s steps(1) infinite}.falcon.idle .f2{animation:flapB 3.2s steps(1) infinite}
+@keyframes flapA{0%{opacity:1}50%{opacity:0}}
+@keyframes flapB{0%{opacity:0}50%{opacity:1}}
+.falcon-fly{position:absolute;left:0;right:0;top:clamp(110px,22vh,220px);height:0;pointer-events:none;z-index:3}
+.falcon-fly .falcon{position:absolute;left:100%;animation:fly 16s linear infinite}
+@keyframes fly{0%{transform:translate(0,0)}25%{transform:translate(-40vw,-30px)}50%{transform:translate(-80vw,20px)}60%,100%{transform:translate(-120vw,-10px)}}
+.perch{display:flex;align-items:flex-end;gap:12px;margin:14px 0 6px}
+.perch .falcon{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.perch .bubble{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.08em;background:#17130e;color:#fbf6ec;padding:8px 12px;border-radius:10px 10px 10px 2px;margin-bottom:40px;animation:pop 4s ease-in-out infinite}
+@keyframes pop{0%,10%{transform:scale(0)}18%,80%{transform:scale(1)}90%,100%{transform:scale(0)}}
+.metric b{display:inline-block}
+.timeline .dot,.step .dot,.proc .dot{animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(255,90,31,.18)}}
+.card,.model{transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s}
+.card:hover,.model:hover{transform:translateY(-6px) rotate(-.3deg);box-shadow:0 20px 50px rgba(160,70,10,.12)}
+
+
+/* giant footer wordmark (pixel) */
+.bigmark{display:block;margin:48px 0 0;padding:0 clamp(12px,3vw,40px);line-height:0;user-select:none;pointer-events:none}
+.bigmark svg{display:block;width:100%;height:auto;margin-bottom:-2px}
+.bigmark rect{transform-box:fill-box;transform-origin:50% 100%}
+.bigmark.rv rect{transform:scaleY(0);transition:transform .5s cubic-bezier(.3,1.5,.5,1);transition-delay:calc(var(--k)*28ms)}
+.bigmark.rv.in rect{transform:none}
+footer,.foot{overflow:hidden}
+
+/* Halcor UI layer */
+#pillars{background:#fff2cf}
+#process{background:linear-gradient(180deg,#fbf6ec,#ffe8d6)}
+#api{background:#17130e;color:#fbf6ec}
+#api .sec-head p,#api>.wrap>.sec-head p{color:#cfc4b2}
+#api h2{color:#fbf6ec}
+#trust{background:#fff2cf}
+#contact{background:linear-gradient(160deg,#ffd23f 0%,#ff8a1f 45%,#ff5a1f 100%)}
+#contact h2,#contact h2 em{color:#17130e!important;background:none!important;-webkit-text-fill-color:#17130e}
+#contact p,#contact .label{color:#2b1a0a!important}
+#contact .card,#contact .slot{background:rgba(255,253,248,.88)}
+#contact form{background:rgba(255,253,248,.94);padding:24px;border-radius:14px;box-shadow:0 20px 60px rgba(120,40,0,.18)}
+#contact form .label{color:#6f6658!important}
+
+.btn{background:var(--text)!important;border-color:var(--text)!important;color:var(--void)!important}
+.btn:hover{background:var(--gold)!important;border-color:var(--gold)!important;color:#fff!important}
+.btn.line,.btn.ghost{background:rgba(255,253,248,.7)!important;color:var(--text)!important;border-color:var(--text)!important}
+.btn.line:hover,.btn.ghost:hover{background:var(--text)!important;color:var(--void)!important}
+h1,h2{font-weight:500!important;letter-spacing:-.05em}
+.hero h1{font-weight:500}
+.label.gold,.gold{color:var(--gold-deep)}
+footer::before,.foot::before{content:"";display:block;height:14px;margin:0 0 40px;background:linear-gradient(90deg,#ffe7a3 0 16.6%,#ffc21a 0 33.3%,#ff8a1f 0 50%,#ff5a1f 0 66.6%,#e8310e 0 83.3%,#b8260a 0)}
+::selection{background:#ffc21a;color:#17130e}
+
+.px-stair{display:grid;grid-template-columns:repeat(32,1fr);grid-auto-rows:clamp(8px,1.6vw,18px)}.px-stair i{display:block}
+.px-band{display:grid;grid-template-columns:repeat(32,1fr);height:28px}
+.px-band i{display:block}
+.px-band i:nth-child(odd){transform:translateY(0)}
+
+em{font-family:var(--sans)!important;font-style:normal!important;font-weight:500!important;letter-spacing:-.03em;background:linear-gradient(100deg,#ff9a1f,#ff5a1f 50%,#d9360b);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1,h2{font-weight:400;letter-spacing:-.045em}
+.btn,.mini,.x{border-radius:10px!important}
+.card,.model,.panel,.demo,.note,.pillar,.work .card{border-radius:14px}
+.label{letter-spacing:.18em}
+.logo b{letter-spacing:.32em}
+</style>
+<link rel="alternate" type="application/rss+xml" title="Halcor changelog" href="https://halcor.tech/changelog.xml">
+</head>
+<body>
+
+
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="Halcor home">
+      <img class="mark" src="/mark.png" alt="" width="38" height="38">
+      <span class="word">HALCOR<small>ENGINEERING</small></span>
+    </a>
+    <nav class="menu">
+      <a href="#solutions">Solutions</a>
+      <a href="/use-cases">Use cases</a>
+      <a href="/tools">Tools</a>
+      <a href="/scope">Scope</a>
+      <a href="/roi">ROI</a>
+      <a href="/insights">Insights</a>
+      <a href="#api">API</a>
+      <a class="btn" href="#contact">Book a call</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="hud label">
+        <span><span class="pulse"></span>Halcor · AI engineering studio</span>
+        <span>Live field · <span id="fps">— FPS</span></span>
+      </div>
+      <h1>Production AI, <em>shipped</em> in days.</h1>
+      <div class="hero-foot">
+        <p>One four-person pod scopes, builds and deploys your agents, retrieval and inference stack, then stays on to keep it fast and honest.</p>
+        <div class="cta">
+          <a class="btn" href="#contact">Start with a 30-min call</a>
+          <a class="btn line" href="/scope">Scope my project with AI</a>
+          <a class="btn line" href="/roi">Calculate ROI</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="metrics wrap" style="padding:0">
+    <div class="metric"><span class="label">First commit</span><b>48<sup>H</sup></b></div>
+    <div class="metric"><span class="label">Scope locked</span><b>Day 3</b></div>
+    <div class="metric"><span class="label">Target to prod</span><b>12<sup>DAYS</sup></b></div>
+    <div class="metric"><span class="label">Pod size</span><b>4<sup>ENG</sup></b></div>
+  </div>
+
+
+  <div class="strip">
+    <div class="wrap row">
+      <span class="label">We ship with</span>
+      <div class="stack marq"><div class="marq-track"><span>Python</span><span>TypeScript</span><span>React</span><span>Postgres</span><span>Supabase</span><span>vLLM</span><span>Cloud Run</span><span>Open-weight models</span><span>Frontier APIs</span><span>Python</span><span>TypeScript</span><span>React</span><span>Postgres</span><span>Supabase</span><span>vLLM</span><span>Cloud Run</span><span>Open-weight models</span><span>Frontier APIs</span></div></div>
+    </div>
+  </div>
+
+  <section id="principles">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">01 — PRINCIPLES</div>
+        <div>
+          <h2>We only take <em>AI-era</em> work.</h2>
+          <p>Staying narrow is how a small team ships fast. If the project needs a model in production, we're in.</p>
+        </div>
+      </div>
+      <div class="ledger">
+        <div>
+          <span class="label gold">We take</span>
+          <ul>
+            <li><i>01</i>Agents running in production, on real traffic</li>
+            <li><i>02</i>Custom evals built from your own data</li>
+            <li><i>03</i>Low-latency and private inference</li>
+            <li><i>04</i>Retrieval over messy company knowledge</li>
+          </ul>
+        </div>
+        <div class="out">
+          <span class="label">We pass on</span>
+          <ul>
+            <li><i>×</i>Legacy maintenance contracts</li>
+            <li><i>×</i>WordPress and theme builds</li>
+            <li><i>×</i>AI strategy slide decks</li>
+            <li><i>×</i>Headcount without ownership</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="falcon-fly" aria-hidden="true"><span class="falcon" data-scale="4"></span></div>
+  <div class="px-stair" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i style="background:#ff6a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i style="background:#ffc21a"></i><i style="background:#ffc21a"></i><i style="background:#ffc21a"></i><i style="background:#ffc21a"></i><i style="background:#ffa41f"></i><i style="background:#ffa41f"></i><i style="background:#ffa41f"></i><i style="background:#ffa41f"></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff8a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff6a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#ff5a1f"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i><i style="background:#e8310e"></i></div>
+
+  <section id="solutions">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">02 — SOLUTIONS</div>
+        <div>
+          <h2>Six systems, built <em>end to end</em>.</h2>
+          <p>Each ships with evals, monitoring and a runbook your team can own.</p>
+          <p style="margin-top:10px"><a class="gold" href="/use-cases">See use cases by industry →</a></p>
+          <p style="margin-top:6px"><a class="gold" href="/tools">Free tools: ask, summarize or extract from your own text →</a></p>
+          <p style="margin-top:6px"><a class="gold" href="/readiness">Is your process ready for AI? Take the 2-minute check →</a></p>
+        </div>
+      </div>
+      <div class="grid3">
+        <article class="card open-able" role="button" tabindex="0" data-sol="agents"><div class="idx label"><span class="gold">HC—01</span><span>Agents</span></div><h3>Vertical AI agents</h3><p>Autonomous agents tuned to one industry's workflows, data and rules, from intake to decision.</p><div class="tags"><span class="tag">tool use</span><span class="tag">guardrails</span><span class="tag">review</span></div><span class="more">Open &amp; try live demo</span></article>
+        <article class="card open-able" role="button" tabindex="0" data-sol="automation"><div class="idx label"><span class="gold">HC—02</span><span>Automation</span></div><h3>Workflow automation</h3><p>Whole business functions automated end to end, with people approving only where it matters.</p><div class="tags"><span class="tag">orchestration</span><span class="tag">queues</span><span class="tag">approvals</span></div><span class="more">Open &amp; try live demo</span></article>
+        <article class="card open-able" role="button" tabindex="0" data-sol="private"><div class="idx label"><span class="gold">HC—03</span><span>Private</span></div><h3>Sovereign &amp; private AI</h3><p>Private assistants, air-gapped deployments and enterprise RAG that never leaves your network.</p><div class="tags"><span class="tag">on-prem</span><span class="tag">open weights</span><span class="tag">RAG</span></div><span class="more">Open &amp; try live demo</span></article>
+        <article class="card open-able" role="button" tabindex="0" data-sol="llmops"><div class="idx label"><span class="gold">HC—04</span><span>LLMOps</span></div><h3>AI infrastructure</h3><p>Observability, eval pipelines, routing and private inference so models stay fast after launch.</p><div class="tags"><span class="tag">tracing</span><span class="tag">evals</span><span class="tag">p95</span></div><span class="more">Open &amp; try live demo</span></article>
+        <article class="card open-able" role="button" tabindex="0" data-sol="enterprise"><div class="idx label"><span class="gold">HC—05</span><span>Enterprise</span></div><h3>AI inside your software</h3><p>Models wired into the systems you already run: SAP, Salesforce, Jira, ServiceNow and more.</p><div class="tags"><span class="tag">connectors</span><span class="tag">SSO</span><span class="tag">audit</span></div><span class="more">Open &amp; try live demo</span></article>
+        <article class="card open-able" role="button" tabindex="0" data-sol="internal"><div class="idx label"><span class="gold">HC—06</span><span>Internal</span></div><h3>AI for internal ops</h3><p>Search, documentation, IT helpdesk and QA that answer from your own sources, with citations.</p><div class="tags"><span class="tag">search</span><span class="tag">helpdesk</span><span class="tag">QA</span></div><span class="more">Open &amp; try live demo</span></article>
+      </div>
+    </div>
+  </section>
+
+
+
+  <section id="pillars">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">03 — PILLARS</div>
+        <div>
+          <h2>Four ways we <em>judge</em> our own work.</h2>
+          <p>Every build is reviewed against these before it ships.</p>
+        </div>
+      </div>
+      <div class="pillars">
+        <div class="pillar"><div class="sym"><sup>01</sup>Ve</div><h3>Velocity</h3><p>Small scopes, daily deploys and a build you can click in week one.</p></div>
+        <div class="pillar"><div class="sym"><sup>02</sup>Pr</div><h3>Precision</h3><p>Benchmarks and evals drawn from real traffic, so better is a number.</p></div>
+        <div class="pillar"><div class="sym"><sup>03</sup>Fr</div><h3>Frontier</h3><p>New models tested every week. Only what beats your baseline ships.</p></div>
+        <div class="pillar"><div class="sym"><sup>04</sup>Cr</div><h3>Craft</h3><p>Clean code, tidy infra and handover docs your engineers will read.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="models">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">04 — ENGAGEMENT</div>
+        <div>
+          <h2>Three ways to <em>work together</em>.</h2>
+          <p>Every option starts with the same 30-minute scoping call.</p>
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="model open-able key" role="button" tabindex="0" data-model="Full product pod"><span class="label gold">Model A</span><h3>Full product pod</h3><p>The whole pod on one product. Built for 0→1 and re-platforming.</p><dl><dt>Team</dt><dd>4 engineers</dd><dt>Billing</dt><dd>Fixed monthly</dd><dt>Fits</dt><dd>New products, rebuilds</dd></dl><span class="more">Choose this model</span></div>
+        <div class="model open-able" role="button" tabindex="0" data-model="Fixed-price project"><span class="label">Model B</span><h3>Fixed-price project</h3><p>A written scope, a target date and one price. No change orders.</p><dl><dt>Team</dt><dd>2–3 engineers</dd><dt>Length</dt><dd>5–18 days</dd><dt>Fits</dt><dd>One agent, one integration</dd></dl><span class="more">Choose this model</span></div>
+        <div class="model open-able" role="button" tabindex="0" data-model="Embedded engineers"><span class="label">Model C</span><h3>Embedded engineers</h3><p>One or two Halcor engineers ship inside your repo and rituals.</p><dl><dt>Team</dt><dd>1–2 engineers</dd><dt>Billing</dt><dd>Per engineer, monthly</dd><dt>Fits</dt><dd>Teams that need AI depth</dd></dl><span class="more">Choose this model</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="process">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">05 — PROCESS</div>
+        <div>
+          <h2>First call to <em>production</em>.</h2>
+          <p>Small scope, daily deploys, and a working build you can click in week one.</p>
+        </div>
+      </div>
+      <div class="timeline">
+        <div class="tstep on"><b>0<small>MIN</small></b><h3>Kickoff</h3><p>You share the problem and the constraint that matters most.</p></div>
+        <div class="tstep"><b>30<small>MIN</small></b><h3>Scoping call</h3><p>We map data, risks and a first slice. A proposal follows.</p></div>
+        <div class="tstep on"><b>48<small>H</small></b><h3>First commit</h3><p>Repo, infra and a thin working path in your environment.</p></div>
+        <div class="tstep"><b>D3</b><h3>Scope locked</h3><p>Evals agreed and measured on your own examples.</p></div>
+        <div class="tstep on"><b>~12<small>DAYS</small></b><h3>Production</h3><p>Deployed, monitored and handed over with a runbook.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="work">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">06 — WORK</div>
+        <div>
+          <h2>What a Halcor build <em>looks like</em>.</h2>
+          <p>Example engagements. Replace with your own case studies as you ship them.</p>
+        </div>
+      </div>
+      <!-- Example builds: replace with real client work once you can show it -->
+      <div class="grid3 work">
+        <article class="card open-able" role="button" tabindex="0" data-work="lead"><div class="viz"><canvas data-kind="flow"></canvas></div><div class="body"><span class="label">Growth · Multi-tenant</span><h3>Lead capture engine</h3><p>Turns anonymous traffic into qualified CRM pipeline, enriched and routed in real time.</p><div class="tags"><span class="tag">React</span><span class="tag">Python</span><span class="tag">CRM sync</span></div><span class="more">See how it works</span></div></article>
+        <article class="card open-able" role="button" tabindex="0" data-work="loans"><div class="viz"><canvas data-kind="docs"></canvas></div><div class="body"><span class="label">Fintech · Documents</span><h3>Loan document intake</h3><p>Classifies and extracts borrower documents, with a human check on low-confidence cases.</p><div class="tags"><span class="tag">Vision LLM</span><span class="tag">Serverless</span><span class="tag">Evals</span></div><span class="more">See how it works</span></div></article>
+        <article class="card open-able" role="button" tabindex="0" data-work="storm"><div class="viz"><canvas data-kind="geo"></canvas></div><div class="body"><span class="label">Field ops · Dispatch</span><h3>Storm response ops</h3><p>Damage detection to crew dispatch, coordinated by one agent and a live map.</p><div class="tags"><span class="tag">Agents</span><span class="tag">Geo</span><span class="tag">Scheduling</span></div><span class="more">See how it works</span></div></article>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="api">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">07 — API</div>
+        <div>
+          <h2>The Halcor API is <em>live</em>.</h2>
+          <p>One endpoint, several models behind it. Get a key with your email, then call it from any stack. Try templates in the <a href="/playground" class="gold">playground</a>, read the <a href="/docs" class="gold">docs</a>, check usage on the <a href="/dashboard" class="gold">dashboard</a>.</p>
+        </div>
+      </div>
+      <div class="api">
+        <div class="panel">
+          <span class="label gold">1 · Get your API key</span>
+          <form id="keyform" novalidate>
+            <div class="wl"><label for="k-email" style="flex:1;min-width:200px">Work email<input id="k-email" name="email" type="email" autocomplete="email"></label><div style="align-self:end"><button class="btn" type="submit">Get API key</button></div></div>
+          </form>
+          <div class="keybox"><code id="apikey" class="empty">kv_live_••••••••••••••••••••••••••••••••</code><button class="mini" id="copykey" type="button">Copy</button></div>
+          <div class="formmsg" id="keymsg" role="status" style="margin-top:10px"></div>
+          <p class="label" id="apistatus" style="margin-top:6px">Checking API status…</p>
+
+          <div style="margin-top:28px;padding-top:24px;border-top:1px solid var(--line)">
+            <span class="label gold">2 · Try it</span>
+            <label for="try-provider" style="margin-top:14px">Model provider<select id="try-provider"><option value="">Auto (best available)</option></select></label>
+            <label for="try-input" style="margin-top:14px">Prompt<textarea id="try-input">In two sentences, what does an AI engineering studio do?</textarea></label>
+            <div style="margin-top:14px"><button class="btn line" id="trybtn" type="button">Run request</button></div>
+            <pre class="code" id="tryout" style="margin-top:16px;min-height:80px;white-space:pre-wrap"><span class="c">// Response appears here</span></pre>
+          </div>
+        </div>
+        <pre class="code" aria-label="Example API request"><span class="c"># Chat with a Halcor agent</span>
+curl <span id="ep">https://halcor.tech</span>/api/v1/chat \
+  -H <span class="k">"Authorization: Bearer <span id="keyinline">kv_live_…</span>"</span> \
+  -H <span class="k">"Content-Type: application/json"</span> \
+  -d '{
+    <span class="k">"input"</span>: "Summarise our refund policy",
+    <span class="k">"system"</span>: "You are a support agent.",
+    <span class="k">"provider"</span>: "gemini",
+    <span class="k">"max_tokens"</span>: 512
+  }'
+
+<span class="c"># Response</span>
+{
+  <span class="k">"id"</span>: "run_8c1f…",
+  <span class="k">"provider"</span>: "gemini",
+  <span class="k">"model"</span>: "gemini-3.8-flash",
+  <span class="k">"output"</span>: "Refunds are available within 30 days…",
+  <span class="k">"latency_ms"</span>: 840,
+  <span class="k">"usage"</span>: { "requests_today": 1, "daily_limit": 50 }
+}
+
+<span class="c"># Other endpoints</span>
+GET  /api/health      <span class="c"># status + enabled providers</span>
+GET  /api/v1/usage    <span class="c"># your requests today</span>
+
+<span class="c"># provider: gemini | groq | openai | anthropic
+# omit it and Halcor picks one, with automatic fallback</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="trust">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">08 — TRUST</div>
+        <div><h2>Safe with your data. <em>Open</em> about methods.</h2></div>
+      </div>
+      <div class="split">
+        <div class="panel">
+          <span class="label gold">Security &amp; compliance</span>
+          <ul class="checks">
+            <li>Mutual NDA from the first call</li>
+            <li>Ready-to-sign DPA for regulated teams</li>
+            <li>Custom security reviews on request</li>
+            <li>Deploy in your cloud, or fully air-gapped</li>
+          </ul>
+          <div class="badges"><span class="pill on">HIPAA-ready DPA</span><span class="pill on">SOC 2 aligned</span><span class="pill on">GDPR</span></div>
+        </div>
+        <div class="panel">
+          <span class="label gold">Field notes</span>
+          <div style="margin-top:18px">
+            <a class="note" href="#note-gpus" data-note="gpus"><h3>Running open-weight models on your own GPUs</h3><span class="pill on">Read</span></a>
+            <div class="note" aria-disabled="true"><h3>Evals that survive real users</h3><span class="pill">Coming soon</span></div>
+            <div class="note" aria-disabled="true"><h3>Anatomy of a 12-day agent build</h3><span class="pill">Coming soon</span></div>
+            <div class="note" aria-disabled="true"><h3>Retrieval over messy company wikis</h3><span class="pill">Coming soon</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="num">09 — FAQ</div>
+        <div><h2>Questions, <em>answered</em>.</h2></div>
+      </div>
+      <div class="faq"><details class="qa"><summary>What is Halcor?</summary><p>An AI engineering studio. We build agents, retrieval and AI infrastructure for companies, and run a public AI API you can use today.</p></details><details class="qa"><summary>Is it free to try?</summary><p>Yes. The live demos need no signup. An API key is free and gives you 50 requests a day.</p></details><details class="qa"><summary>How do I get an API key?</summary><p>Enter your email in the API section of this page. The key appears instantly and is shown only once, so save it.</p></details><details class="qa"><summary>Which AI models do you use?</summary><p>Open models through Groq first, with Google Gemini as a backup. If one is busy, your request moves to the next automatically.</p></details><details class="qa"><summary>Do you store my prompts?</summary><p>No. We pass them to the model provider to get an answer and keep only daily usage counts. See the Privacy page for details.</p></details><details class="qa"><summary>How do I work with Halcor?</summary><p>Book a scoping call with the form below, or open any solution card and press "Build this for us".</p></details></div>
+    </div>
+  </section>
+
+  <section id="contact" class="contact">
+    <div class="wrap">
+      <div class="num label gold">10 — CONTACT</div><div class="perch" aria-hidden="true"><span class="falcon idle" data-scale="5"></span><i class="bubble">Halcor is listening…</i></div>
+      <h2 style="margin-top:24px">Need an agent in <em>production</em> by next month?</h2>
+      <div class="contact-grid">
+        <div>
+          <p style="color:var(--dim);font-size:17px">We reply within one business day with times for a 30-minute scoping call.</p>
+          <div class="slots">
+            <div class="slot"><span class="label">Open this quarter</span><b>2</b></div>
+            <div class="slot"><span class="label">Open next quarter</span><b class="gold">1</b></div>
+          </div>
+          <a class="btn line" href="/scope" style="margin-top:24px">Not sure what to build? Scope it with AI →</a>
+          <p class="label" style="margin-top:28px">hello@halcor.tech</p>
+        </div>
+        <form id="leadform" name="contact" method="POST" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+          <input type="hidden" name="form-name" value="contact">
+          <p hidden><label>Leave empty<input name="bot-field"></label></p>
+          <label for="f-name">Name<input id="f-name" name="name" autocomplete="name"></label>
+          <label for="f-email">Work email<input id="f-email" name="email" type="email" autocomplete="email"></label>
+          <label for="f-model">Engagement<select id="f-model" name="model"><option>Full product pod</option><option>Fixed-price project</option><option>Embedded engineers</option><option>Not sure yet</option></select></label>
+          <label for="f-msg">What should be in production?<textarea id="f-msg" name="message" placeholder="An agent that triages support tickets and drafts replies from our docs"></textarea></label>
+          <div><button class="btn" type="submit">Request a scoping call</button></div>
+          <div class="formmsg" id="formmsg" role="status"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-title"><div class="sheet-in" id="sheet-in"></div></dialog>
+
+<footer>
+  <div class="wrap">
+    <a class="logo" href="#top"><img class="mark" src="/mark.png" alt="" width="38" height="38"><span class="word">HALCOR<small>ENGINEERING</small></span></a>
+    <nav>
+      <a href="#solutions">Solutions</a>
+      <a href="#models">Engagement</a>
+      <a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/status">Status</a>
+      <a href="/changelog">Changelog</a><a href="/changelog.xml">RSS</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+      <a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a>
+    </nav>
+    <span class="label">© 2026 Halcor · Hand-written shader, no framework</span>
+  </div>
+  <div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div>
+</footer>
+
+<script>
+(function(){
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Nav background on scroll
+  var nav = document.getElementById('nav');
+  function onScroll(){ nav.classList.toggle('solid', window.scrollY > 40); }
+  window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+  // ---------- Hero contour field (raw WebGL) ----------
+  var cv = document.getElementById('field');
+  var gl = cv.getContext('webgl', {antialias:false, premultipliedAlpha:false});
+  if (gl){
+    var deriv = gl.getExtension('OES_standard_derivatives');
+    var vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+    var fs = (deriv ? '#extension GL_OES_standard_derivatives : enable\n' : '') +
+    'precision highp float;uniform vec2 R;uniform float T;uniform vec2 M;uniform float E;' +
+    'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
+    'float n(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);' +
+    'return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}' +
+    'float fbm(vec2 p){float v=0.,a=.5;mat2 r=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++){v+=a*n(p);p=r*p*2.02;a*=.5;}return v;}' +
+    'void main(){float PX=floor(min(R.x,R.y)/46.)+6.;vec2 fc=floor(gl_FragCoord.xy/PX)*PX+PX*.5;vec2 uv=fc/R;vec2 p=(fc-.5*R)/R.y;vec2 m=(M-.5*R)/R.y;' +
+    'float t=T*.03;vec2 q=vec2(fbm(p*1.1+t),fbm(p*1.1-t+4.1));' +
+    'float d=length(p-m);float bump=E*.5*exp(-d*d*6.);' +
+    'float f=fbm(p*1.05+q*1.5+vec2(t*.7,-t*.4));' +
+    'vec2 vc=R.x<R.y?vec2(.98,.93):vec2(.86,.7);float vr=R.x<R.y?.62:1.15;float vig=smoothstep(vr,.08,length((uv-vc)*vec2(1.05,1.)));' +
+    'float g=clamp((f-.42)*2.4+vig*1.15-.62+bump,0.,1.);' +
+    'vec3 base=vec3(.984,.965,.925);vec3 c1=vec3(1.,.906,.64);vec3 c2=vec3(1.,.76,.10);vec3 c3=vec3(1.,.54,.12);vec3 c4=vec3(1.,.30,.12);vec3 c5=vec3(.80,.16,.06);' +
+    'vec3 col=g<.2?base:g<.38?c1:g<.56?c2:g<.74?c3:g<.9?c4:c5;' +
+    'col+=(h(fc+floor(T*2.))-.5)*.015;' +
+    'gl_FragColor=vec4(col,1.);}';
+    function sh(type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){ console.warn(gl.getShaderInfoLog(s)); return null; } return s; }
+    var v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+    if (v && f){
+      var pr = gl.createProgram(); gl.attachShader(pr, v); gl.attachShader(pr, f); gl.linkProgram(pr); gl.useProgram(pr);
+      var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      var uR = gl.getUniformLocation(pr,'R'), uT = gl.getUniformLocation(pr,'T'), uM = gl.getUniformLocation(pr,'M'), uE = gl.getUniformLocation(pr,'E');
+      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      var W=0,H=0, mx=0, my=0, tx=0, ty=0, energy=.6, targetE=.6, visible=true;
+      function size(){ var r = cv.getBoundingClientRect(); W = Math.max(1, Math.floor(r.width*dpr)); H = Math.max(1, Math.floor(r.height*dpr)); cv.width=W; cv.height=H; gl.viewport(0,0,W,H); if(!mx){ mx=tx=W*.68; my=ty=H*.58; } }
+      size(); window.addEventListener('resize', size);
+      function point(x,y){ var r = cv.getBoundingClientRect(); tx=(x-r.left)*dpr; ty=(r.bottom-y)*dpr; targetE=1; }
+      window.addEventListener('pointermove', function(e){ point(e.clientX, e.clientY); }, {passive:true});
+      window.addEventListener('touchmove', function(e){ if(e.touches[0]) point(e.touches[0].clientX, e.touches[0].clientY); }, {passive:true});
+      new IntersectionObserver(function(es){ visible = es[0].isIntersecting; }).observe(cv);
+      var fpsEl = document.getElementById('fps'), frames=0, last=performance.now(), start=last;
+      function draw(now){
+        mx += (tx-mx)*.06; my += (ty-my)*.06; energy += (targetE-energy)*.03; targetE += (.6-targetE)*.01;
+        gl.uniform2f(uR,W,H); gl.uniform1f(uT,(now-start)/1000*(reduce?.4:1)+20.); gl.uniform2f(uM,mx,my); gl.uniform1f(uE,energy);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      function loop(now){
+        if (visible && !document.hidden){ draw(now); frames++; }
+        if (now-last > 1000){ fpsEl.textContent = (visible ? Math.round(frames*1000/(now-last)) : 0) + ' FPS'; frames=0; last=now; }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+  } else {
+    document.getElementById('fps').textContent = 'WebGL off';
+  }
+
+  // ---------- Card spotlight ----------
+  document.querySelectorAll('.card').forEach(function(c){
+    c.addEventListener('pointermove', function(e){ var r=c.getBoundingClientRect(); c.style.setProperty('--mx',(e.clientX-r.left)+'px'); c.style.setProperty('--my',(e.clientY-r.top)+'px'); });
+  });
+
+  // ---------- Work previews (2D canvas, animate on hover) ----------
+  var GOLD='232,74,20';
+  document.querySelectorAll('.viz canvas').forEach(function(c){
+    var g=c.getContext('2d'), kind=c.dataset.kind, d=Math.min(window.devicePixelRatio||1,2), w, h, hot=0, target=0, t0=performance.now();
+    function fit(){ var r=c.getBoundingClientRect(); w=r.width; h=r.height; c.width=w*d; c.height=h*d; g.setTransform(d,0,0,d,0,0); }
+    fit(); window.addEventListener('resize', fit);
+    var card=c.closest('.card');
+    card.addEventListener('pointerenter', function(){ target=1; }); card.addEventListener('pointerleave', function(){ target=0; });
+    function frame(now){
+      hot += (target-hot)*.08; var t=(now-t0)/1000*(reduce?.4:1);
+      g.clearRect(0,0,w,h);
+      var a=.35+.65*hot;
+      if (kind==='flow'){
+        for (var i=0;i<26;i++){ g.beginPath(); for(var x=0;x<=w;x+=6){ var y=h*.5+Math.sin(x*.018+i*.35+t*.8)*(14+i*2.2)*Math.sin(i*.4+t*.3); x?g.lineTo(x,y):g.moveTo(x,y);} g.strokeStyle='rgba('+GOLD+','+(a*(i%5?0.14:0.5))+')'; g.lineWidth=i%5?0.7:1.1; g.stroke(); }
+      } else if (kind==='docs'){
+        for (var r=0;r<4;r++) for (var k=0;k<6;k++){ var x0=24+k*((w-48)/6), y0=28+r*40, pick=((k*7+r*3+Math.floor(t*1.5))%11)===0;
+          g.strokeStyle='rgba('+GOLD+','+(pick? .9*a+.1 : .18*a)+')'; g.lineWidth=pick?1.2:.7; g.strokeRect(x0,y0,(w-48)/6-10,28);
+          if(pick){ g.fillStyle='rgba('+GOLD+','+(.12+.2*hot)+')'; g.fillRect(x0,y0,(w-48)/6-10,28);} }
+      } else {
+        var cx=w*.5, cy=h*.55, R=Math.min(w,h)*.38;
+        for (var j=-4;j<=4;j++){ g.beginPath(); g.ellipse(cx,cy,R*Math.cos(j*.33)||1,R*.42,0,0,Math.PI*2); g.strokeStyle='rgba('+GOLD+','+(.1*a)+')'; g.lineWidth=.7; g.stroke(); }
+        g.beginPath(); g.arc(cx,cy,R*.42,0,Math.PI*2); g.strokeStyle='rgba('+GOLD+','+(.2*a)+')'; g.stroke();
+        for (var s=0;s<7;s++){ var an=s*0.9+t*.25, px=cx+Math.cos(an)*R*.9, py=cy+Math.sin(an*1.3)*R*.38;
+          g.beginPath(); g.moveTo(cx,cy); g.quadraticCurveTo((cx+px)/2,(cy+py)/2-30,px,py); g.strokeStyle='rgba('+GOLD+','+(.18+.5*hot)+')'; g.lineWidth=.8; g.stroke();
+          g.beginPath(); g.arc(px,py,2.2,0,Math.PI*2); g.fillStyle='rgba('+GOLD+','+(.5+.5*hot)+')'; g.fill(); }
+        g.beginPath(); g.arc(cx,cy,3.5,0,Math.PI*2); g.fillStyle='rgb('+GOLD+')'; g.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+
+  // ---------- Netlify form submit (works once deployed on Netlify) ----------
+  function send(form){
+    return fetch('/', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(new FormData(form)).toString()})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); });
+  }
+  var okEmail=function(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); };
+  var form=document.getElementById('leadform'), msg=document.getElementById('formmsg');
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var name=form.name.value.trim(), email=form.email.value.trim();
+    if(!name || !okEmail(email)){ msg.style.color='#c2410c'; msg.textContent='Add your name and a valid work email so we can reply.'; return; }
+    msg.style.color=''; msg.textContent='Sending…';
+    send(form).then(function(){ msg.textContent='Thanks, '+name.split(' ')[0]+'. We will reply within one business day.'; form.reset(); })
+      .catch(function(){ msg.style.color='#c2410c'; msg.textContent='Could not send right now. Email hello@halcor.tech instead.'; });
+  });
+
+  // ---------- Halcor API (live on the deployed site) ----------
+  var API = location.protocol.indexOf('http') === 0 ? location.origin : '';
+  var keyEl=document.getElementById('apikey'), inline=document.getElementById('keyinline'), copyBtn=document.getElementById('copykey');
+  var keymsg=document.getElementById('keymsg'), st=document.getElementById('apistatus'), sel=document.getElementById('try-provider');
+  var currentKey=''; try { currentKey = localStorage.getItem('kv_key') || ''; } catch(e){}
+  if (API) document.getElementById('ep').textContent = API;
+  function showKey(k){ currentKey=k; keyEl.textContent=k; keyEl.classList.remove('empty'); inline.textContent=k.slice(0,16)+'…'; try{ localStorage.setItem('kv_key',k); }catch(e){} }
+  if (currentKey) showKey(currentKey);
+  var NAMES={gemini:'Gemini (Google)',groq:'Groq (Llama)',openai:'OpenAI',anthropic:'Anthropic (Claude)'};
+  function offline(){ st.textContent='API runs on the deployed Netlify site. This preview cannot reach it.'; st.style.color='#c2410c'; }
+  if (!API) offline(); else fetch(API+'/api/health').then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(h){
+    st.innerHTML='<span class="gold">● Live</span> · '+(h.providers.length? h.providers.map(function(p){return NAMES[p]||p;}).join(', ') : 'no provider configured yet')+' · '+h.daily_limit+' requests/day per key'+(h.key_mode==='approval'?' · keys need approval':'');
+    h.providers.forEach(function(p){ var o=document.createElement('option'); o.value=p; o.textContent=NAMES[p]||p; sel.appendChild(o); });
+  }).catch(offline);
+
+  document.getElementById('keyform').addEventListener('submit', function(e){
+    e.preventDefault();
+    var email=document.getElementById('k-email').value.trim();
+    if(!okEmail(email)){ keymsg.style.color='#c2410c'; keymsg.textContent='Enter a valid work email.'; return; }
+    keymsg.style.color=''; keymsg.textContent='Creating your key…';
+    fetch(API+'/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok,d:d}; }); })
+      .then(function(x){
+        if(!x.ok){ keymsg.style.color='#c2410c'; keymsg.textContent=(x.d.error&&x.d.error.message)||'Could not create a key.'; return; }
+        showKey(x.d.key); keymsg.style.color=''; keymsg.textContent=x.d.message;
+      }).catch(function(){ keymsg.style.color='#c2410c'; keymsg.textContent='Could not reach the API. Open the deployed site to get a key.'; });
+  });
+  copyBtn.addEventListener('click', function(){
+    if(!currentKey){ copyBtn.textContent='Get a key first'; return; }
+    try { navigator.clipboard.writeText(currentKey).then(function(){ copyBtn.textContent='Copied'; }, function(){ copyBtn.textContent='Select & copy'; }); } catch(err){ copyBtn.textContent='Select & copy'; }
+  });
+  var out=document.getElementById('tryout');
+  document.getElementById('trybtn').addEventListener('click', function(){
+    if(!currentKey){ out.textContent='Get an API key first (step 1).'; return; }
+    var body={input:document.getElementById('try-input').value, max_tokens:400};
+    if(sel.value) body.provider=sel.value;
+    out.textContent='Running…';
+    fetch(API+'/api/v1/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+currentKey},body:JSON.stringify(body)})
+      .then(function(r){ return r.text().then(function(txt){ try { return JSON.parse(txt); } catch(e){ return {error:{code:'http_'+r.status,message:r.status===502||r.status===504?'The model took too long to answer. Try again in a moment.':'Unexpected response ('+r.status+').'}}; } }); }).then(function(d){ out.textContent=JSON.stringify(d,null,2); })
+      .catch(function(){ out.textContent='Could not reach the API from this page.'; });
+  });
+  // ---------- Detail sheets: solutions, work, engagement, notes ----------
+  var SOL={
+    agents:{code:'HC—01',kicker:'Vertical AI agents',title:'An agent that knows <em>your</em> industry.',
+      lead:'We build agents around one domain: its documents, rules and systems. They take a request from intake to a decision, call your tools, and hand off to a person when confidence is low.',
+      get:['A production agent with tool access to your systems','Guardrails and escalation rules you can read','Evals built from your real tickets or cases','A dashboard of every decision and why'],
+      fit:['Support, claims, onboarding or ops queues','Usually Model B (fixed price), 2–3 weeks'],
+      demoTitle:'Live demo · support ticket triage',demoHint:'Paste any customer message. The agent classifies it, sets priority, routes it and drafts a reply.',
+      sample:"Hi, we were charged twice for our November invoice (INV-2291) and our finance team needs this fixed before month end. Also, two of our users can't log in since this morning.",
+      ask:'An agent that triages incoming requests for our team and drafts replies.'},
+    automation:{code:'HC—02',kicker:'Workflow automation',title:'Whole workflows, <em>automated</em>.',
+      lead:'We automate a complete business function, not one step. Documents come in, data is extracted and checked, systems are updated, and people only approve the cases that need judgement.',
+      get:['Extraction and validation for your document types','Queues, retries and an approval inbox','Writes into your ERP, CRM or sheets','A weekly report of what ran and what was flagged'],
+      fit:['Invoices, orders, claims, KYC, onboarding','Model A or B depending on scope'],
+      demoTitle:'Live demo · invoice extraction',demoHint:'Paste invoice text. You get clean JSON, plus a flag when the numbers do not add up.',
+      sample:"INVOICE #A-10442\nNorthwind Supplies Ltd\nDate: 3 Nov 2026   Due: 3 Dec 2026\n2 x Ergonomic chair @ 189.00\n5 x USB-C dock @ 74.50\nSubtotal 750.50\nVAT 20% 150.10\nTOTAL USD 910.60",
+      ask:'Automate our invoice or document processing end to end.'},
+    private:{code:'HC—03',kicker:'Sovereign & private AI',title:'AI that <em>never leaves</em> your network.',
+      lead:'Private assistants and retrieval that run in your cloud or fully air-gapped, on open-weight models. Answers come only from your documents, with the source cited.',
+      get:['Open-weight models hosted in your environment','Retrieval over your policies, wikis and files','Citations on every answer','Access control that follows your existing groups'],
+      fit:['Regulated teams: finance, health, public sector','Usually Model A (full pod)'],
+      demoTitle:'Live demo · private policy assistant',demoHint:'Ask a question about the sample company policy. It answers only from that policy and cites the section.',
+      sample:'Can I fly premium economy to Singapore for a 7 hour flight, and how long do I have to submit the receipts?',
+      ask:'A private assistant that answers from our internal documents, hosted in our own environment.'},
+    llmops:{code:'HC—04',kicker:'AI infrastructure & LLMOps',title:'Make "better" a <em>number</em>.',
+      lead:'Tracing, evals, routing and private inference so your models stay fast and honest after launch. Every change is measured against your own examples before it ships.',
+      get:['An eval suite built from real traffic','Tracing and cost per request','Model routing with automatic fallback','Latency and quality alerts'],
+      fit:['Teams already running LLM features in production','Model C (embedded) works well here'],
+      demoTitle:'Live demo · answer grader',demoHint:'Give a question, a reference answer and a model answer. The judge scores it and decides pass or fail.',
+      sample:"QUESTION: What is our refund window?\nREFERENCE: Refunds are available within 30 days of purchase with a receipt.\nMODEL: You can get a refund within 60 days, no receipt needed.",
+      ask:'Evals, tracing and monitoring for the AI features we already run.'},
+    enterprise:{code:'HC—05',kicker:'AI inside your software',title:'AI wired into the tools you <em>already</em> use.',
+      lead:'We connect models to SAP, Salesforce, Jira, ServiceNow and your internal systems, with SSO and audit logs, so AI shows up inside the workflow instead of in another tab.',
+      get:['Connectors with least-privilege access','SSO and a full audit log','Actions that need approval stay gated','Rollout plan per team'],
+      fit:['Companies on SAP, Salesforce, Jira, ServiceNow','Model B per integration'],
+      demoTitle:'Live demo · message to Jira ticket',demoHint:'Paste a messy Slack or email message. It comes back as a ready-to-file Jira ticket.',
+      sample:"hey team, checkout on mobile is broken again?? customers on iOS say the pay button does nothing after they enter the promo code. started after yesterday's release I think. this is costing us orders",
+      ask:'Connect AI to our existing tools (Jira, Salesforce, SAP or similar).'},
+    internal:{code:'HC—06',kicker:'AI for internal ops',title:'Answers from <em>your</em> sources, with citations.',
+      lead:'Internal search, documentation, IT helpdesk and QA that answer from your knowledge base and say where the answer came from. When the docs do not cover it, it says so.',
+      get:['Search over wikis, drives and tickets','Helpdesk answers with KB citations','Gaps report: questions your docs cannot answer','Slack or Teams integration'],
+      fit:['IT, HR and ops teams with a growing wiki','Model B, about 2 weeks'],
+      demoTitle:'Live demo · IT helpdesk',demoHint:'Ask an IT question. It answers from a small sample knowledge base and cites the article.',
+      sample:'My VPN is stuck on Connecting and I also need to reset my password, what do I do?',
+      ask:'An internal helpdesk or search assistant over our documentation.'}
+  };
+  var WORK={
+    lead:{kicker:'Growth · Multi-tenant',title:'Lead capture <em>engine</em>',
+      lead:'An example of the kind of build we do: anonymous website traffic is enriched, scored and routed into the CRM in real time, so sales sees qualified accounts instead of raw form fills.',
+      steps:['Capture visits and form events','Enrich company and intent signals','Score against the ideal customer profile','Route to the right rep in the CRM, with a summary'],
+      stack:'React · Python · Postgres · CRM sync',sol:'agents'},
+    loans:{kicker:'Fintech · Documents',title:'Loan document <em>intake</em>',
+      lead:'An example of a document workflow: borrower files are classified and their fields extracted automatically. Anything the model is unsure about goes to a person, with the reason attached.',
+      steps:['Classify each uploaded document','Extract fields with a vision model','Cross-check totals and dates','Send low-confidence cases to review'],
+      stack:'Vision LLM · Serverless · Evals',sol:'automation'},
+    storm:{kicker:'Field ops · Dispatch',title:'Storm response <em>ops</em>',
+      lead:'An example of an agent coordinating field work: damage reports come in, jobs are prioritised by severity and location, and crews are scheduled on a live map.',
+      steps:['Ingest reports, photos and weather alerts','Estimate severity and group by area','Plan routes and crew schedules','Notify customers with arrival windows'],
+      stack:'Agents · Geo · Scheduling',sol:'agents'}
+  };
+  var NOTES={gpus:{kicker:'Field note',title:'Running open-weight models on <em>your own</em> GPUs',
+    body:['Most teams start on a hosted API. That is the right call for a prototype. The moment you have real traffic, sensitive data or a hard latency target, running an open-weight model yourself becomes worth a look.',
+      'Start with the smallest model that passes your evals, not the biggest one you can fit. A well-prompted 8B to 30B model with retrieval often beats a much larger one on a narrow task, and it is cheaper to serve.',
+      'Serve it with an inference engine that batches requests, such as vLLM. Batching is where most of the throughput comes from. Quantise to 8-bit or 4-bit only after you measure the quality drop on your own examples.',
+      'Keep a hosted model as a fallback behind the same endpoint. When your GPUs are saturated or a deploy goes wrong, traffic shifts automatically and users never notice. That is exactly how the Halcor API routes between providers.',
+      'Measure three numbers from day one: cost per thousand requests, p95 latency, and your eval pass rate. If one of them moves, you will know why before your users do.']}};
+
+  var dlg=document.getElementById('sheet'), box=document.getElementById('sheet-in'), lastFocus=null;
+  function openSheet(html){
+    lastFocus=document.activeElement; box.innerHTML=html; box.scrollTop=0;
+    if(dlg.showModal){ try{ dlg.showModal(); }catch(e){ dlg.setAttribute('open',''); } } else dlg.setAttribute('open','');
+    var x=box.querySelector('.x'); if(x) x.focus();
+  }
+  function closeSheet(){ if(dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
+  dlg.addEventListener('close',function(){ box.innerHTML=''; if(lastFocus&&lastFocus.focus) lastFocus.focus(); });
+  dlg.addEventListener('click',function(e){ if(e.target===dlg) closeSheet(); });
+  function head(kicker,title){ return '<div class="sheet-head"><div><span class="label gold">'+kicker+'</span><h3 id="sheet-title">'+title+'</h3></div><button class="x" type="button" aria-label="Close">×</button></div>'; }
+  function list(a){ return '<ul>'+a.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ul>'; }
+
+  function goContact(model,msg){
+    closeSheet();
+    var f=document.getElementById('leadform');
+    if(model){ var sel=document.getElementById('f-model'); for(var i=0;i<sel.options.length;i++){ if(sel.options[i].text===model) sel.selectedIndex=i; } }
+    if(msg){ var t=document.getElementById('f-msg'); if(!t.value.trim()) t.value=msg; }
+    document.getElementById('contact').scrollIntoView({behavior:reduce?'auto':'smooth'});
+    setTimeout(function(){ var n=document.getElementById('f-name'); if(n) n.focus({preventScroll:true}); }, reduce?0:600);
+  }
+
+  function openSol(k){
+    var d=SOL[k]; if(!d) return;
+    openSheet(head(d.code+' · '+d.kicker,d.title)+
+      '<p>'+d.lead+'</p>'+
+      '<div class="cols"><div class="box"><span class="label gold">What you get</span>'+list(d.get)+'</div><div class="box"><span class="label gold">Good fit for</span>'+list(d.fit)+'</div></div>'+
+      '<div class="box demo"><span class="label gold">● '+d.demoTitle+'</span><p style="margin-top:8px;font-size:14px">'+d.demoHint+'</p>'+
+        '<label for="demo-in" style="margin-top:12px">Input (edit it)<textarea id="demo-in" maxlength="1500"></textarea></label>'+
+        '<div class="sheet-actions" style="margin-top:12px"><button class="btn" type="button" id="demo-run">Run live demo</button><button class="btn line" type="button" id="demo-reset">Reset example</button></div>'+
+        '<div class="demo-out" id="demo-out" style="margin-top:12px" aria-live="polite">The result appears here. It runs on the Halcor API.</div>'+
+        '<div class="demo-meta" id="demo-meta" style="margin-top:8px"></div></div>'+
+      '<div class="sheet-actions"><button class="btn" type="button" id="ask-build">Build this for us</button><a class="btn line" href="#api" id="get-key">Get a free API key</a></div>');
+    var inp=document.getElementById('demo-in'); inp.value=d.sample;
+    document.getElementById('demo-reset').onclick=function(){ inp.value=d.sample; };
+    document.getElementById('ask-build').onclick=function(){ goContact(null,d.ask); };
+    document.getElementById('get-key').onclick=function(e){ e.preventDefault(); closeSheet(); document.getElementById('api').scrollIntoView({behavior:reduce?'auto':'smooth'}); };
+    document.getElementById('demo-run').onclick=function(){ runDemo(k,inp.value,this); };
+  }
+  function runDemo(k,text,btn){
+    var out=document.getElementById('demo-out'), meta=document.getElementById('demo-meta');
+    if(!API){ out.className='demo-out err'; out.textContent='The live demo runs on halcor.tech. Open the site there to try it.'; return; }
+    if(text.trim().length<3){ out.className='demo-out err'; out.textContent='Type something for the demo to work on.'; return; }
+    btn.disabled=true; var o=btn.innerHTML; btn.innerHTML='<span class="spin"></span>Running…';
+    out.className='demo-out'; out.textContent='Thinking…'; meta.textContent='';
+    fetch(API+'/api/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({solution:k,input:text})})
+      .then(function(r){ return r.text().then(function(t){ try{return JSON.parse(t);}catch(e){ return {error:{message:r.status===502||r.status===504?'The model took too long. Try again in a moment.':'Unexpected response ('+r.status+').'}}; } }); })
+      .then(function(d){
+        if(d.error){ out.className='demo-out err'; out.textContent=d.error.message; return; }
+        out.textContent=(d.output||'').trim()||'(empty answer, try again)';
+        meta.textContent=d.provider+' · '+d.model+' · '+d.latency_ms+' ms · '+d.demos_left_today+' demos left today';
+      })
+      .catch(function(){ out.className='demo-out err'; out.textContent='Could not reach the API. Check your connection and try again.'; })
+      .finally(function(){ btn.disabled=false; btn.innerHTML=o; });
+  }
+  function openWork(k){
+    var d=WORK[k]; if(!d) return;
+    openSheet(head(d.kicker+' · example engagement',d.title)+'<p>'+d.lead+'</p>'+
+      '<div class="box"><span class="label gold">How it works</span><ol style="margin:10px 0 0;padding-left:20px;color:#4d463c">'+d.steps.map(function(t){return '<li style="margin:5px 0">'+t+'</li>';}).join('')+'</ol></div>'+
+      '<p class="label">Stack · '+d.stack+'</p>'+
+      '<div class="sheet-actions"><button class="btn" type="button" id="w-try">Try a related live demo</button><button class="btn line" type="button" id="w-ask">Build something like this</button></div>');
+    document.getElementById('w-try').onclick=function(){ openSol(d.sol); };
+    document.getElementById('w-ask').onclick=function(){ goContact(null,'Something like your "'+d.title.replace(/<[^>]+>/g,'')+'" example.'); };
+  }
+  function openNote(k){
+    var d=NOTES[k]; if(!d) return;
+    openSheet(head(d.kicker,d.title)+d.body.map(function(t){return '<p>'+t+'</p>';}).join('')+
+      '<div class="sheet-actions"><button class="btn" type="button" id="n-try">Try the Halcor API</button></div>');
+    document.getElementById('n-try').onclick=function(){ closeSheet(); document.getElementById('api').scrollIntoView({behavior:reduce?'auto':'smooth'}); };
+  }
+  function activate(el){
+    if(el.dataset.sol) openSol(el.dataset.sol);
+    else if(el.dataset.work) openWork(el.dataset.work);
+    else if(el.dataset.model) goContact(el.dataset.model,null);
+  }
+  document.addEventListener('click',function(e){
+    if(e.target.closest('.x')){ closeSheet(); return; }
+    var n=e.target.closest('[data-note]'); if(n){ e.preventDefault(); openNote(n.dataset.note); return; }
+    var c=e.target.closest('.open-able'); if(c && !e.target.closest('a,button,input,textarea,select')) activate(c);
+  });
+  document.addEventListener('keydown',function(e){
+    var c=e.target.closest && e.target.closest('.open-able');
+    if(c && e.target===c && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); activate(c); }
+  });
+  // Deep links: halcor.tech/#agents opens that solution
+  function fromHash(){ var h=location.hash.slice(1); if(SOL[h]) openSol(h); else if(h==='note-gpus') openNote('gpus'); }
+  window.addEventListener('hashchange',fromHash); setTimeout(fromHash,300);
+  // ---------- Token: copy CA ----------
+  (function(){
+    var ca=document.getElementById('ca-text'); if(!ca) return;
+    function copy(btn){
+      var t=ca.textContent.trim(), o=btn.textContent;
+      var ok=function(){ btn.textContent='Copied'; setTimeout(function(){ btn.textContent=o; },1600); };
+      try{ navigator.clipboard.writeText(t).then(ok,function(){ fb(t)?ok():(btn.textContent='Hold to copy'); }); }catch(e){ fb(t)?ok():(btn.textContent='Hold to copy'); }
+    }
+    function fb(t){ var a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); var r=false; try{ r=document.execCommand('copy'); }catch(e){} document.body.removeChild(a); return r; }
+    document.getElementById('ca-copy').addEventListener('click',function(){ copy(this); });
+    document.getElementById('ca-copy2').addEventListener('click',function(){ copy(this); });
+  })();
+})();
+</script>
+<script>
+(function(){
+  var d; try{ d=JSON.parse(localStorage.getItem('kv_scope')||'null'); localStorage.removeItem('kv_scope'); }catch(e){}
+  if(!d||!d.plan) return;
+  var m=document.getElementById('f-msg'), sel=document.getElementById('f-model');
+  if(m) m.value=(d.brief?'Our problem:\n'+d.brief+'\n\n':'')+'AI scope from halcor.tech/scope:\n'+d.plan;
+  if(sel&&d.model){ for(var i=0;i<sel.options.length;i++){ if(sel.options[i].text===d.model) sel.selectedIndex=i; } }
+  setTimeout(function(){ var c=document.getElementById('contact'); if(c) c.scrollIntoView(); var n=document.getElementById('f-name'); if(n) n.focus({preventScroll:true}); },300);
+})();
+
+// ===== Motion layer =====
+(function(){
+  // pixel falcon sprite (original art)
+  var UP=["..............OO....", ".............OOY....", "............OOYY....", "...........OOYY.....", "..........OOYY......", "...KK....OOYY.......", "..KWKK..KKKK........", ".BKKKKKKKKKKKKK.....", "..KKKYYYYYKKKKKKKK..", "...KKYYYYYKKKKKKKKKK", ".....KKKKKKKK...KKK.", "......K...K.........", "....................", "....................", "...................."];
+  var DN=["....................", "....................", "....................", "....................", "....................", "....................", "...KK...............", "..KWKK..............", ".BKKKKKKKKKKKKK.....", "..KKKYYYYYKKKKKKKK..", "...KKYYYYYKKKKKKKKKK", ".....KKKKOOOOK..KKK.", "......K..YOOOO......", "..........YYOOO.....", "............YYO....."];
+  var C={K:'#17130e',W:'#fbf6ec',Y:'#ffc21a',O:'#ff5a1f',B:'#e8310e'};
+  function frame(rows,cls){ var r='<g class="'+cls+'">'; rows.forEach(function(row,y){ for(var x=0;x<row.length;x++){ var c=C[row[x]]; if(c) r+='<rect x="'+x+'" y="'+y+'" width="1.02" height="1.02" fill="'+c+'"/>'; } }); return r+'</g>'; }
+  document.querySelectorAll('.falcon').forEach(function(el){ var s=+el.dataset.scale||5; el.innerHTML='<svg viewBox="0 0 20 15" width="'+20*s+'" height="'+15*s+'" shape-rendering="crispEdges">'+frame(UP,'f1')+frame(DN,'f2')+'</svg>'; });
+  // scroll reveal
+  var sel='.bigmark,.sec-head,.card,.model,.pillar,.metric,.step,.qa,.demo,.panel,.note,.work article,.trust .card,.faq details,.contact form,.slot';
+  var els=[].slice.call(document.querySelectorAll(sel)).filter(function(el){ return !el.closest('.sheet,dialog,[role=dialog],.modal'); });
+  if(!('IntersectionObserver' in window)){ els.forEach(function(el){ el.classList.add('in'); }); return; }
+  els.forEach(function(el){ var sib=el.parentNode?[].indexOf.call(el.parentNode.children,el):0; el.classList.add('rv'); el.style.setProperty('--d',(Math.min(sib,6)*.08)+'s'); });
+  var stair=document.querySelector('.px-stair'); if(stair){ [].forEach.call(stair.children,function(c,i){ c.style.setProperty('--k',i%32+Math.floor(i/32)*6); }); }
+  var io=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); if(e.target.classList.contains('metric')) count(e.target); } }); },{threshold:.12,rootMargin:'0px 0px -6% 0px'});
+  els.forEach(function(el){ io.observe(el); }); if(stair) io.observe(stair);
+  // count up numbers in metrics
+  function count(m){ var b=m.querySelector('b'); if(!b) return; var tn=b.firstChild; if(!tn||tn.nodeType!==3) return; var mt=tn.nodeValue.match(/(\d+)/); if(!mt) return; var end=+mt[1], pre=tn.nodeValue.slice(0,mt.index), post=tn.nodeValue.slice(mt.index+mt[1].length), t0=performance.now();
+    (function step(now){ var k=Math.min(1,(now-t0)/1100); k=1-Math.pow(1-k,3); tn.nodeValue=pre+Math.round(end*k)+post; if(k<1) requestAnimationFrame(step); })(t0); }
+  // floating pixels in a few sections
+  var cols=['#ffe7a3','#ffd23f','#ffc21a','#ff8a1f','#ff5a1f','#e8310e'];
+  ['pillars','process','api','trust','contact','solutions','models'].forEach(function(id,si){ var sec=document.getElementById(id); if(!sec) return; var box=document.createElement('div'); box.className='floatpx'; box.setAttribute('aria-hidden','true');
+    for(var i=0;i<12;i++){ var e=document.createElement('i'), sz=[6,8,10,14,18][(i*7+si)%5]; e.style.cssText='left:'+((i*37+si*11)%96)+'%;top:'+((i*53+si*17)%92)+'%;--s:'+sz+'px;--c:'+cols[(i+si)%cols.length]+';--t:'+(5+(i%5)*1.7)+'s;--dl:-'+(i*.9)+'s;--dx:'+(((i%3)-1)*40)+'px;--dy:'+(((i%4)-1.5)*30)+'px'; box.appendChild(e); }
+    sec.insertBefore(box,sec.firstChild); });
+})();
+</script>
+</body>
+</html>

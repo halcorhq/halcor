@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Halcor API Admin</title>
+<style>
+:root{--void:#05080b;--panel:#0b1016;--line:#19222b;--text:#e6edf2;--dim:#8595a3;--gold:#6ee7d2;--ok:#7fd6a4;--warn:#f0c27a;--bad:#f08a7a;
+--sans:"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5}
+.wrap{max-width:900px;margin:0 auto;padding:28px 18px 60px}
+h1{font-weight:400;font-size:26px;letter-spacing:-.02em;margin:0 0 4px}
+.label{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+input{flex:1;min-width:200px;font:inherit;color:var(--text);background:transparent;border:0;border-bottom:1px solid #2f3b46;padding:10px 0}
+input:focus{outline:none;border-bottom-color:var(--gold)}
+button{font:inherit;font-size:13px;font-weight:600;padding:10px 16px;border-radius:999px;border:1px solid var(--gold);background:var(--gold);color:var(--void);cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border-color:#2f3b46}
+button.ghost:hover{border-color:var(--gold);color:var(--gold)}
+button:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font-weight:400;font-size:20px;font-variant-numeric:tabular-nums}
+.key{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px 0;border-top:1px solid var(--line);align-items:center}
+.key .email{word-break:break-all}
+.key .meta{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:4px}
+.pill{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid currentColor;margin-left:8px}
+.active{color:var(--ok)}.pending{color:var(--warn)}.revoked,.replaced{color:var(--bad)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.msg{min-height:1.4em;margin-top:10px;font-size:14px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.filters button{padding:6px 12px;font-size:12px}
+.filters button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="label">Halcor · private</span>
+  <h1>API key admin</h1>
+  <p style="color:var(--dim);margin:6px 0 0">Approve or revoke keys. Your admin token is the ADMIN_TOKEN you set in Netlify.</p>
+
+  <div class="panel">
+    <div class="row">
+      <input id="token" type="password" placeholder="Admin token" autocomplete="current-password" aria-label="Admin token">
+      <button id="load" type="button">Load keys</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="panel">
+    <span class="label">Keys</span>
+    <div class="filters" id="filters">
+      <button class="ghost" type="button" data-f="all" aria-pressed="true">All</button>
+      <button class="ghost" type="button" data-f="pending" aria-pressed="false">Pending</button>
+      <button class="ghost" type="button" data-f="active" aria-pressed="false">Active</button>
+      <button class="ghost" type="button" data-f="revoked" aria-pressed="false">Revoked</button>
+    </div>
+    <div id="list" style="margin-top:10px"><p style="color:var(--dim)">Enter your token and load keys.</p></div>
+  </div>
+</div>
+<script>
+(function(){
+  var tokenEl=document.getElementById('token'), msg=document.getElementById('msg'), list=document.getElementById('list'), stats=document.getElementById('stats');
+  var rows=[], filter='all';
+  try{ tokenEl.value=sessionStorage.getItem('kv_admin')||''; }catch(e){}
+  function call(path, opts){
+    opts=opts||{}; opts.headers=Object.assign({'Authorization':'Bearer '+tokenEl.value.trim(),'Content-Type':'application/json'}, opts.headers||{});
+    return fetch(path, opts).then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error((d.error&&d.error.message)||('Error '+r.status)); return d; }); });
+  }
+  function esc(t){ return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function render(){
+    var shown=rows.filter(function(r){ return filter==='all' || r.status===filter || (filter==='revoked' && r.status==='replaced'); });
+    if(!shown.length){ list.innerHTML='<p style="color:var(--dim)">No keys here yet.</p>'; return; }
+    list.innerHTML=shown.map(function(r){
+      var acts='';
+      if(r.status!=='active' && r.status!=='replaced') acts+='<button type="button" data-a="approve" data-e="'+esc(r.email)+'">Approve</button>';
+      if(r.status!=='revoked' && r.status!=='replaced') acts+='<button class="ghost" type="button" data-a="revoke" data-e="'+esc(r.email)+'">Revoke</button>';
+      return '<div class="key"><div><div class="email">'+esc(r.email)+'<span class="pill '+esc(r.status)+'">'+esc(r.status)+'</span></div>'+
+        '<div class="meta">'+esc(r.prefix||'')+'… · '+esc((r.created_at||'').slice(0,10))+' · '+r.requests_today+' req today</div></div><div class="acts">'+acts+'</div></div>';
+    }).join('');
+  }
+  function load(){
+    msg.style.color=''; msg.textContent='Loading…';
+    try{ sessionStorage.setItem('kv_admin', tokenEl.value.trim()); }catch(e){}
+    call('/api/admin/keys').then(function(d){
+      rows=d.keys; msg.textContent='';
+      var c=function(s){ return rows.filter(function(r){return r.status===s;}).length; };
+      stats.innerHTML=[['Mode',d.key_mode],['Limit/day',d.daily_limit],['Providers',d.providers.join(', ')||'none'],['Active',c('active')],['Pending',c('pending')]]
+        .map(function(x){ return '<div class="stat"><span class="label">'+x[0]+'</span><b>'+esc(x[1])+'</b></div>'; }).join('');
+      render();
+    }).catch(function(e){ msg.style.color='var(--bad)'; msg.textContent=e.message; });
+  }
+  document.getElementById('load').addEventListener('click', load);
+  tokenEl.addEventListener('keydown', function(e){ if(e.key==='Enter') load(); });
+  document.getElementById('filters').addEventListener('click', function(e){
+    var b=e.target.closest('button'); if(!b) return; filter=b.dataset.f;
+    [].forEach.call(this.children, function(x){ x.setAttribute('aria-pressed', x===b ? 'true':'false'); }); render();
+  });
+  list.addEventListener('click', function(e){
+    var b=e.target.closest('button[data-a]'); if(!b) return;
+    b.disabled=true;
+    call('/api/admin/'+b.dataset.a,{method:'POST',body:JSON.stringify({email:b.dataset.e})})
+      .then(function(){ load(); }).catch(function(err){ msg.style.color='var(--bad)'; msg.textContent=err.message; b.disabled=false; });
+  });
+  if(tokenEl.value) load();
+})();
+</script>
+</body>
+</html>
