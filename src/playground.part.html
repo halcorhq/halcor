@@ -1,0 +1,143 @@
+@title: Halcor Playground
+@desc: Try the Halcor API in your browser. Pick a ready-made agent template, tune the prompt and settings, then copy the code.
+@path: /playground
+---
+<style>
+.tpls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tpl{text-align:left;background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--text);cursor:pointer;font:inherit;transition:border-color .2s,background .2s;min-width:0}
+.tpl:hover{border-color:#ddd3c2}
+.tpl[aria-pressed="true"]{border-color:var(--gold);background:#fff0e3}
+.tpl b{display:block;font-weight:500;font-size:14px;letter-spacing:-.01em}
+.tpl span{display:block;color:var(--dim);font-size:12.5px;line-height:1.45;margin-top:4px}
+.tpl i{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--gold-deep);text-transform:uppercase}
+.pg{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-top:14px}
+.pg > *{min-width:0}
+.stack{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.stack > *{min-width:0}
+.opts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+textarea{resize:vertical;min-height:90px;line-height:1.55}
+#sys{min-height:130px;font-size:14px}
+#inp{min-height:120px}
+input[type=range]{padding:0;height:34px;accent-color:#ff5a1f;background:transparent;border:0}
+.out{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;min-height:180px;color:#221c15}
+.out.empty{color:var(--dim)}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.tabs{display:flex;gap:6px;margin:14px 0 10px;flex-wrap:wrap}
+.tabs button[aria-selected="true"]{border-color:var(--gold);color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media (max-width:900px){.tpls{grid-template-columns:repeat(2,1fr)}.pg{grid-template-columns:1fr}}
+@media (max-width:520px){.opts{grid-template-columns:1fr 1fr}.opts label:first-child{grid-column:1/-1}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Playground</span>
+    <h1 style="margin-top:14px">Build an agent in <em>one minute</em></h1>
+    <p>Pick a template, change the instructions, run it on the live Halcor API, then copy the code into your app. Each run counts as one request on your key.</p>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px"><span class="label gold">Agent templates</span><span class="label" id="tcount"></span></div>
+    <div class="tpls" id="tpls" role="group" aria-label="Agent templates"></div>
+  </div>
+
+  <div class="pg">
+    <div class="stack">
+      <div class="panel stack">
+        <label for="key">API key<input id="key" placeholder="kv_live_…" autocomplete="off" spellcheck="false"></label>
+        <p class="msg" id="keymsg" style="margin-top:-4px">No key yet? <a href="/#api" class="gold">Get one free</a>. It stays in this browser.</p>
+        <label for="sys">Instructions (system prompt)<textarea id="sys" spellcheck="false"></textarea></label>
+        <label for="inp">Input<textarea id="inp"></textarea></label>
+        <div class="opts">
+          <label for="prov">Model<select id="prov"><option value="">Auto (fastest)</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label>
+          <label for="temp">Temperature <span id="tv" class="gold">0.3</span><input id="temp" type="range" min="0" max="1" step="0.1" value="0.3"></label>
+          <label for="mx">Max tokens<input id="mx" type="number" min="16" max="4096" value="600" inputmode="numeric"></label>
+        </div>
+        <div class="row"><button class="btn" id="run" type="button">Run ▸</button><button class="mini" id="reset" type="button">Reset template</button></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between"><span class="label gold">Output</span><button class="mini" id="copyout" type="button">Copy</button></div>
+        <div class="out empty" id="out" style="margin-top:14px" aria-live="polite">Run a template to see the answer here.</div>
+        <div class="meta" id="meta"></div>
+      </div>
+      <div class="panel">
+        <div class="row" style="justify-content:space-between"><span class="label gold">Use it in your app</span><button class="mini" id="copycode" type="button">Copy code</button></div>
+        <div class="tabs" role="tablist"><button class="mini" role="tab" data-lang="curl" aria-selected="true">curl</button><button class="mini" role="tab" data-lang="py" aria-selected="false">Python</button><button class="mini" role="tab" data-lang="js" aria-selected="false">JavaScript</button></div>
+        <pre class="code" id="code"></pre>
+        <p class="label" style="margin-top:12px">Full reference in the <a href="/docs" class="gold">API docs</a></p>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+(function(){
+  var T=[
+    {id:'support',tag:'Support',name:'Ticket triage',desc:'Sorts a ticket and drafts the reply.',sys:"You are a support agent for a B2B software company. Triage the ticket. Reply in exactly this format:\nCategory: <billing|bug|access|feature|other>\nPriority: <P1|P2|P3>\nRoute to: <team>\nNext action: <one sentence>\nDraft reply: <2-3 friendly sentences to the customer>",inp:"Hi, we were charged twice for November and our admin can't log in since the update yesterday. We have a board demo tomorrow morning.",t:0.2},
+    {id:'invoice',tag:'Automation',name:'Invoice to JSON',desc:'Pulls fields out of messy invoice text.',sys:"Extract fields from the invoice text and return ONLY compact JSON with keys: vendor, invoice_number, invoice_date, due_date, currency, total, line_items (array of {description, qty, unit_price}). Use null when a field is missing.",inp:"INVOICE #A-2291 from Northwind Supplies, dated 3 Nov 2026, due 3 Dec 2026. 12 x USB-C cables @ $8.50, 2 x 27\" monitor @ $219.00. Total USD 540.00",t:0},
+    {id:'sql',tag:'Data',name:'SQL writer',desc:'Turns a question into a SQL query.',sys:"You write PostgreSQL. Tables: customers(id, name, country, created_at), orders(id, customer_id, total_usd, status, created_at). Return only the SQL query in one code block, then one line explaining it.",inp:"Top 5 countries by revenue from paid orders in the last 30 days.",t:0},
+    {id:'summary',tag:'Productivity',name:'Meeting notes',desc:'Notes into decisions and action items.',sys:"Summarize meeting notes. Return:\nSummary: <2 sentences>\nDecisions: <bullets>\nAction items: <bullets as 'Owner: task (due)'>\nOpen questions: <bullets or 'none'>",inp:"sync w/ dina + raka. agreed to move launch to dec 4 bc payments not ready. raka fixes webhook retries by fri. dina writes changelog. still unsure if we need a status banner. budget ok.",t:0.2},
+    {id:'tweet',tag:'Marketing',name:'Post writer',desc:'Three short post options for X.',sys:"You write posts for X for a technical brand. Give 3 options, each under 240 characters, plain and confident, no hashtags, at most one emoji. Number them 1-3.",inp:"We just shipped a playground where anyone can test AI agent templates on our API and copy the code.",t:0.8},
+    {id:'review',tag:'Engineering',name:'Code reviewer',desc:'Finds bugs and suggests a fix.',sys:"You are a senior code reviewer. List real problems only, most severe first, as: [severity] issue -> fix. Then show the corrected code in one code block. Be brief.",inp:"function avg(a){ let s=0; for(let i=0;i<=a.length;i++){ s+=a[i] } return s/a.length }",t:0.1},
+    {id:'policy',tag:'Private AI',name:'Policy Q&A',desc:'Answers only from your own document.',sys:"Answer ONLY from the policy below. If it is not covered, say you don't know. 2-3 sentences, then cite the section like [2.1].\n\nPOLICY\n1.1 Remote work up to 3 days a week; Tuesdays in office.\n2.1 Flights under 6 hours are economy; above 6 hours premium economy.\n2.2 Meals capped at USD 60 per day; receipts within 30 days.\n3.1 20 paid leave days a year; 5 roll over.",inp:"Can I fly premium economy to Tokyo? It's a 7 hour flight.",t:0},
+    {id:'eval',tag:'LLMOps',name:'Answer judge',desc:'Scores a model answer against a reference.',sys:"You judge AI answers. The user gives QUESTION, REFERENCE and ANSWER. Score 1-5 for correctness, completeness and grounding, then Verdict: PASS or FAIL (FAIL if correctness or grounding < 4) and one sentence why.",inp:"QUESTION: When does the free tier reset?\nREFERENCE: Every day at 00:00 UTC.\nANSWER: The free tier resets every Monday at midnight in your local time.",t:0}
+  ];
+  var $=function(i){return document.getElementById(i)};
+  var cur=T[0], lang='curl', last='';
+  $('tcount').textContent=T.length+' templates';
+  $('tpls').innerHTML=T.map(function(t){return '<button class="tpl" type="button" data-id="'+t.id+'" aria-pressed="false"><i>'+t.tag+'</i><b>'+t.name+'</b><span>'+t.desc+'</span></button>'}).join('');
+  function pick(t,scroll){
+    cur=t; $('sys').value=t.sys; $('inp').value=t.inp; $('temp').value=t.t; $('tv').textContent=t.t.toFixed(1);
+    [].forEach.call(document.querySelectorAll('.tpl'),function(b){b.setAttribute('aria-pressed',b.dataset.id===t.id)});
+    try{history.replaceState(null,'','#'+t.id)}catch(e){}
+    code(); if(scroll) $('sys').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  $('tpls').addEventListener('click',function(e){var b=e.target.closest('.tpl'); if(b) pick(T.filter(function(t){return t.id===b.dataset.id})[0],true)});
+  $('reset').onclick=function(){pick(cur)};
+  $('temp').oninput=function(){$('tv').textContent=(+this.value).toFixed(1); code()};
+  ['sys','inp','mx','prov'].forEach(function(i){$(i).addEventListener('input',code)});
+  try{$('key').value=localStorage.getItem('kv_key')||''}catch(e){}
+
+  function body(){
+    var b={system:$('sys').value,input:$('inp').value,temperature:+$('temp').value,max_tokens:Math.min(Math.max(parseInt($('mx').value,10)||600,16),4096)};
+    if($('prov').value) b.provider=$('prov').value;
+    return b;
+  }
+  function code(){
+    var b=JSON.stringify(body(),null,2), s;
+    if(lang==='curl') s="curl https://halcor.tech/api/v1/chat \\\n  -H \"Authorization: Bearer $HALCOR_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '"+b.replace(/'/g,"'\\''")+"'";
+    else if(lang==='py') s="import os, requests\n\nr = requests.post(\n    \"https://halcor.tech/api/v1/chat\",\n    headers={\"Authorization\": f\"Bearer {os.environ['HALCOR_KEY']}\"},\n    json="+b.replace(/\n/g,'\n    ').replace(/: true/g,': True').replace(/: false/g,': False')+",\n    timeout=30,\n)\nprint(r.json()[\"output\"])";
+    else s="const r = await fetch(\"https://halcor.tech/api/v1/chat\", {\n  method: \"POST\",\n  headers: {\n    Authorization: `Bearer ${process.env.HALCOR_KEY}`,\n    \"Content-Type\": \"application/json\",\n  },\n  body: JSON.stringify("+b.replace(/\n/g,'\n  ')+"),\n});\nconst data = await r.json();\nconsole.log(data.output);";
+    $('code').textContent=s;
+  }
+  [].forEach.call(document.querySelectorAll('[data-lang]'),function(b){b.onclick=function(){lang=b.dataset.lang;[].forEach.call(document.querySelectorAll('[data-lang]'),function(x){x.setAttribute('aria-selected',x===b)});code()}});
+  function copy(text,btn){
+    function done(){var o=btn.textContent;btn.textContent='Copied';setTimeout(function(){btn.textContent=o},1400)}
+    if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(text).then(done,function(){fb()}); else fb();
+    function fb(){var t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity=0;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(t)}
+  }
+  $('copycode').onclick=function(){copy($('code').textContent,this)};
+  $('copyout').onclick=function(){if(last) copy(last,this)};
+
+  $('run').onclick=function(){
+    var k=$('key').value.trim(), m=$('keymsg'), out=$('out'), btn=this;
+    if(!/^kv_live_/.test(k)){m.className='msg err';m.innerHTML='Paste a key that starts with kv_live_. <a href="/#api" class="gold">Get one free</a>.';$('key').focus();return}
+    if(!$('inp').value.trim()){out.className='out empty';out.textContent='Write an input first.';return}
+    m.className='msg';m.textContent='Key saved in this browser.';
+    try{localStorage.setItem('kv_key',k)}catch(e){}
+    btn.disabled=true; out.className='out empty'; out.innerHTML='<span class="spin"></span> Running on the Halcor API…'; $('meta').innerHTML='';
+    fetch('/api/v1/chat',{method:'POST',headers:{'Authorization':'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify(body())})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.error){out.className='out empty';out.textContent=d.error.message;return}
+        last=d.output||''; out.className='out'; out.textContent=last||'(empty answer)';
+        var u=d.usage||{}, tk=(typeof d.tokens==='number'?d.tokens:(d.tokens&&(d.tokens.total||((d.tokens.input||0)+(d.tokens.output||0))))), pills=[d.provider,d.model,(d.latency_ms!=null?d.latency_ms+' ms':''),(tk?tk+' tokens':''),(u.daily_limit?Math.max(u.daily_limit-u.requests_today,0)+' left today':'')];
+        $('meta').innerHTML=pills.filter(Boolean).map(function(p){return '<span class="pill">'+String(p).replace(/</g,'&lt;')+'</span>'}).join('');
+      })
+      .catch(function(){out.className='out empty';out.textContent='Could not reach the API. Check your connection and try again.'})
+      .then(function(){btn.disabled=false});
+  };
+  var h=location.hash.slice(1), start=T.filter(function(t){return t.id===h})[0]||T[0];
+  pick(start);
+})();
+</script>

@@ -1,0 +1,60 @@
+@title: Halcor Use Cases
+@desc: Proven places to use AI by industry: e-commerce, finance, logistics, legal, SaaS and healthcare operations. Pick one and scope it for your company.
+@path: /use-cases
+---
+<style>
+.filt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.filt button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold);background:#fff0e3}
+.ucs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.uc{display:flex;flex-direction:column;gap:12px;min-width:0}
+.uc .top2{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.uc h3{font-size:20px;font-weight:400;letter-spacing:-.02em}
+.uc dl{margin:0;display:grid;gap:10px}
+.uc dt{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.uc dd{margin:3px 0 0;color:#3a3228;font-size:14.5px;line-height:1.55}
+.uc dd.goal{color:var(--gold)}
+.uc .go{margin-top:auto;align-self:flex-start}
+.uc[hidden]{display:none}
+@media (max-width:960px){.ucs{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.ucs{grid-template-columns:1fr}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Use cases</span>
+    <h1 style="margin-top:14px">Where AI <em>pays off</em> first</h1>
+    <p>Repetitive, text-heavy work with clear rules is where AI earns its keep fastest. Find your industry, then scope the use case for your own company in one tap.</p>
+  </div>
+  <div class="filt" id="filt" role="group" aria-label="Filter by industry"></div>
+  <div class="ucs" id="ucs"></div>
+  <div class="panel" style="margin-top:18px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
+    <div><span class="label gold">Don't see yours?</span><h3 style="font-size:22px;font-weight:300;margin-top:8px">Describe your problem and get a plan in seconds.</h3></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="/scope">Open Project Scoper</a><a class="btn line" href="/roi">Calculate ROI</a></div>
+  </div>
+</main>
+<script>
+(function(){
+  var U=[
+    ['E-commerce','AI agents','Customer support agent','Most tickets are order status, refunds and returns, answered by hand from the order system.','An agent reads each ticket, checks the order, answers simple cases and hands the rest to a person with a summary.','Resolve most routine tickets without a person','We run an online store. Most support tickets are about order status, refunds and returns, and our team answers them by hand by checking Shopify.'],
+    ['E-commerce','Workflow automation','Product content at scale','New products wait days for titles, descriptions and attributes to be written and checked.','A pipeline drafts listings from supplier sheets and photos in your brand voice, then queues them for review.','New products live the same day','We add hundreds of products a month. Writing titles, descriptions and attributes from supplier spreadsheets takes our team days.'],
+    ['Finance','Workflow automation','Invoice and receipt processing','Supplier invoices arrive as PDFs and are typed into the ERP, with errors and duplicates.','Documents are read, fields extracted, totals checked and posted to the ERP; anything odd goes to review.','Cut manual entry and catch duplicates before payment','Our finance team types supplier invoices from PDF email attachments into our ERP by hand. Errors and duplicate payments happen.'],
+    ['Finance','LLMOps','Reconciliation assistant','Month-end matching of bank lines to ledger entries takes the team several days.','Rules plus a model match transactions, explain each suggestion and flag the rest for an accountant.','Close the books days faster','Month-end reconciliation of bank transactions to our ledger takes our accounting team several days of manual matching.'],
+    ['Logistics','AI agents','Shipment exception desk','Delays and failed deliveries are found late and customers are updated by hand.','An agent watches carrier events, predicts exceptions, opens a case and messages the customer.','Customers hear about delays before they ask','We ship thousands of parcels a week with several carriers. Delays and failed deliveries are noticed late and customers are updated by hand.'],
+    ['Logistics','Enterprise integration','Order intake from email','Orders arrive as emails, PDFs and spreadsheets and are re-keyed into the TMS.','Any format is parsed into a clean order, validated and created in the TMS automatically.','No more re-keying orders','Customers send transport orders by email, PDF and spreadsheets, and our team re-types them into our TMS.'],
+    ['Legal','Private AI','Contract review assistant','Every vendor contract is read line by line to find risky clauses.','A private model compares each contract to your playbook and highlights deviations with suggested edits.','First review in minutes instead of hours','Our legal team reviews vendor contracts against our standard terms. Each takes hours to find risky clauses like auto-renewal and liability caps.'],
+    ['Legal','Internal tools','Clause and precedent search','Lawyers search old matters and folders to find a clause that worked before.','Semantic search over your documents, kept inside your cloud, with links to the source.','Find the right precedent in seconds','Our lawyers spend a lot of time searching old matters and shared drives for clauses and precedents.'],
+    ['SaaS','AI agents','In-product support copilot','Users open tickets for answers that already exist in the docs.','A copilot inside your app answers from docs and account data and opens a ticket only when needed.','Fewer how-to tickets','Users of our SaaS product open support tickets for questions already answered in our docs.'],
+    ['SaaS','LLMOps','AI feature quality checks','Your AI feature changes with every prompt or model update and nobody knows if it got worse.','An evaluation suite scores every change on real cases and blocks releases that regress.','Ship AI changes with confidence','We have an AI feature in our product. Every prompt or model change might make it worse and we have no tests for it.'],
+    ['Healthcare ops','Private AI','Referral and intake triage','Referral letters and forms are read and routed by hand, slowing first appointments.','A model deployed in your environment extracts key details and routes each referral for staff approval.','Faster routing with staff in control','Our clinic receives referral letters and intake forms that staff read and route by hand. Data must stay in our environment.'],
+    ['Healthcare ops','Internal tools','Policy and procedure assistant','Staff search long manuals to find the current procedure.','An assistant answers only from approved documents and cites the section it used.','Correct answers from the latest version','Our staff search long policy and procedure manuals to find the right steps, and sometimes use outdated versions.']
+  ];
+  var inds=['All'].concat(U.map(function(u){return u[0]}).filter(function(v,i,a){return a.indexOf(v)===i}));
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  document.getElementById('filt').innerHTML=inds.map(function(x,i){return '<button class="mini" type="button" data-f="'+x+'" aria-pressed="'+(i===0)+'">'+x+'</button>'}).join('');
+  document.getElementById('ucs').innerHTML=U.map(function(u){return '<article class="panel uc" data-ind="'+u[0]+'"><div class="top2"><span class="label gold">'+u[0]+'</span><span class="pill">'+u[1]+'</span></div><h3>'+esc(u[2])+'</h3><dl><div><dt>Problem</dt><dd>'+esc(u[3])+'</dd></div><div><dt>What we build</dt><dd>'+esc(u[4])+'</dd></div><div><dt>Goal</dt><dd class="goal">'+esc(u[5])+'</dd></div></dl><a class="btn line go" href="/scope?q='+encodeURIComponent(u[6])+'">Scope this for my company →</a></article>'}).join('');
+  document.getElementById('filt').onclick=function(e){
+    var b=e.target.closest('[data-f]'); if(!b) return; var f=b.dataset.f;
+    [].forEach.call(document.querySelectorAll('[data-f]'),function(x){x.setAttribute('aria-pressed',x===b)});
+    [].forEach.call(document.querySelectorAll('.uc'),function(c){c.hidden=!(f==='All'||c.dataset.ind===f)});
+  };
+})();
+</script>

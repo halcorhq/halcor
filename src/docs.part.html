@@ -1,0 +1,175 @@
+@title: Halcor API Docs
+@desc: How to use the Halcor API: get a key, send a chat request, read usage, handle errors. Examples in curl, Python and JavaScript.
+@path: /docs
+---
+<style>
+.layout{display:grid;grid-template-columns:200px 1fr;gap:40px;align-items:start}
+.toc{position:sticky;top:84px;display:flex;flex-direction:column;gap:4px}
+.toc a{text-decoration:none;font-size:14px;color:var(--dim);padding:5px 0}
+.toc a:hover{color:var(--gold)}
+.doc{min-width:0}
+.doc section{padding:12px 0 34px;border-bottom:1px solid var(--line);margin-bottom:30px}
+.doc h2{margin-bottom:14px}
+.doc p{color:#4d463c;max-width:68ch;margin:10px 0}
+.doc code.i{font-size:13px;background:#f4ede0;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--gold)}
+.tabs{display:flex;gap:6px;margin:16px 0 10px}
+.tabs button{font:500 12px var(--sans);padding:7px 12px;border-radius:999px;border:1px solid #ddd3c2;background:transparent;color:var(--dim);cursor:pointer}
+.tabs button[aria-selected="true"]{border-color:var(--gold);color:var(--gold)}
+.codewrap{position:relative}
+.codewrap .mini{position:absolute;top:10px;right:10px}
+.codewrap pre{padding-top:46px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:400}
+td code{font-size:12.5px;color:var(--gold)}
+.tw{overflow-x:auto}
+.method{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:6px;background:#fff0e3;color:var(--gold);border:1px solid #f1c9a8}
+@media (max-width:860px){.layout{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap;gap:4px 14px}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Halcor API · v1</span>
+    <h1 style="margin-top:14px">API <em>docs</em></h1>
+    <p>One endpoint for chat completions across several models, with automatic fallback when a model is busy. Free keys, 50 requests per key per day.</p>
+  </div>
+  <div class="layout">
+    <nav class="toc" aria-label="On this page"><a href="#start">Quick start</a><a href="#auth">Authentication</a><a href="#chat">Chat</a><a href="#tools">Tools</a><a href="#usage">Usage</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#models">Models</a></nav>
+    <div class="doc">
+      <section id="start">
+        <h2>Quick <em>start</em></h2>
+        <p>1. Get a free key on the <a href="/#api" class="gold">home page</a> with your email. It looks like <code class="i">kv_live_…</code> and is shown only once.</p>
+        <p>2. Send your first request:</p>
+        <div class="tabs" role="tablist" data-group="q"><button role="tab" aria-selected="true" data-lang="curl">curl</button><button role="tab" aria-selected="false" data-lang="py">Python</button><button role="tab" aria-selected="false" data-lang="js">JavaScript</button></div>
+        <div class="codewrap" data-group="q">
+<pre class="code" data-lang="curl">curl https://halcor.tech/api/v1/chat \
+  -H <span class="k">"Authorization: Bearer $HALCOR_KEY"</span> \
+  -H <span class="k">"Content-Type: application/json"</span> \
+  -d <span class="k">'{"input": "Summarise our refund policy in 2 lines"}'</span></pre>
+<pre class="code" data-lang="py" hidden><span class="c"># pip install requests</span>
+import os, requests
+
+r = requests.post(
+    <span class="k">"https://halcor.tech/api/v1/chat"</span>,
+    headers={<span class="k">"Authorization"</span>: f"Bearer {os.environ['HALCOR_KEY']}"},
+    json={<span class="k">"input"</span>: "Summarise our refund policy in 2 lines"},
+    timeout=30,
+)
+r.raise_for_status()
+print(r.json()[<span class="k">"output"</span>])</pre>
+<pre class="code" data-lang="js" hidden>const r = await fetch(<span class="k">"https://halcor.tech/api/v1/chat"</span>, {
+  method: "POST",
+  headers: {
+    <span class="k">"Authorization"</span>: `Bearer ${process.env.HALCOR_KEY}`,
+    <span class="k">"Content-Type"</span>: "application/json",
+  },
+  body: JSON.stringify({ <span class="k">input</span>: "Summarise our refund policy in 2 lines" }),
+});
+const data = await r.json();
+console.log(data.output);</pre>
+          <button class="mini" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="auth">
+        <h2><em>Authentication</em></h2>
+        <p>Send your key in the <code class="i">Authorization</code> header as <code class="i">Bearer kv_live_…</code>. Keys are stored hashed, so we cannot show a key again. If you lose it, request a new one with the same email; the old key stops working.</p>
+        <p>Keep keys on your server. Do not put them in public front-end code or repositories.</p>
+      </section>
+
+      <section id="chat">
+        <h2><span class="method">POST</span> /api/v1/<em>chat</em></h2>
+        <p>Send one prompt with <code class="i">input</code>, or a conversation with <code class="i">messages</code>.</p>
+        <div class="tw"><table>
+          <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+          <tr><td><code>input</code></td><td>string</td><td>A single user prompt. Use this or <code>messages</code>.</td></tr>
+          <tr><td><code>messages</code></td><td>array</td><td><code>[{"role":"user"|"assistant","content":"…"}]</code>, last one from the user. Up to 30 kept.</td></tr>
+          <tr><td><code>system</code></td><td>string</td><td>Optional instructions for the model.</td></tr>
+          <tr><td><code>provider</code></td><td>string</td><td>Optional: <code>groq</code> or <code>gemini</code>. Omit it for automatic choice with fallback.</td></tr>
+          <tr><td><code>max_tokens</code></td><td>number</td><td>16 to 4096, default 1024.</td></tr>
+          <tr><td><code>temperature</code></td><td>number</td><td>0 to 1. Lower is more predictable.</td></tr>
+        </table></div>
+        <p style="margin-top:18px">Response:</p>
+<pre class="code">{
+  <span class="k">"id"</span>: "run_8c1f…",
+  <span class="k">"provider"</span>: "groq",
+  <span class="k">"model"</span>: "openai/gpt-oss-20b",
+  <span class="k">"output"</span>: "Refunds are available within 30 days…",
+  <span class="k">"tokens"</span>: { "input": 42, "output": 31 },
+  <span class="k">"latency_ms"</span>: 568,
+  <span class="k">"usage"</span>: { "requests_today": 3, "daily_limit": 50 }
+}</pre>
+      </section>
+
+      <section id="tools">
+        <h2><span class="method">POST</span> /api/v1/tools/<em>{tool}</em></h2>
+        <p>Ready-made tools that work on your own text and return JSON. Each call counts as one request on your key. Text can be up to 12,000 characters. The same tools run free in the browser at <a class="gold" href="/tools">halcor.tech/tools</a>.</p>
+        <div class="tw"><table>
+          <tr><th>Tool</th><th>Body</th><th>Returns</th></tr>
+          <tr><td><code>ask</code></td><td><code>{"text","question"}</code></td><td><code>found</code>, <code>answer</code>, <code>quote</code>, and <code>quote_verified</code>: true only when the quote appears in your text.</td></tr>
+          <tr><td><code>summarize</code></td><td><code>{"text"}</code></td><td><code>summary</code>, <code>key_points[]</code>, <code>action_items[]</code> with <code>task</code>, <code>owner</code>, <code>due</code> (null when the text doesn't say).</td></tr>
+          <tr><td><code>extract</code></td><td><code>{"text","fields":[…]}</code></td><td><code>rows[]</code> with one key per field (up to 15 fields, 50 rows). Each row lists <code>_unverified</code> fields whose value is not found word for word in your text.</td></tr>
+        </table></div>
+<pre class="code">curl https://halcor.tech/api/v1/tools/extract \
+  -H <span class="k">"Authorization: Bearer $HALCOR_KEY"</span> \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Daniel Brooks, daniel@northlinefreight.com, Northline Freight","fields":["name","email","company"]}'</pre>
+<pre class="code">{
+  <span class="k">"tool"</span>: "extract",
+  <span class="k">"result"</span>: {
+    "fields": ["name", "email", "company"],
+    "rows": [{ "name": "Daniel Brooks", "email": "daniel@northlinefreight.com", "company": "Northline Freight", "_unverified": [] }]
+  },
+  <span class="k">"usage"</span>: { "requests_today": 4, "daily_limit": 50 }
+}</pre>
+      </section>
+
+      <section id="usage">
+        <h2><span class="method">GET</span> /api/v1/<em>usage</em></h2>
+        <p>Requests used today for your key. For the last 7 to 30 days, call <code class="i">/api/v1/usage/history?days=7</code>, or open the <a href="/dashboard" class="gold">Dashboard</a>.</p>
+<pre class="code">curl https://halcor.tech/api/v1/usage/history?days=7 \
+  -H <span class="k">"Authorization: Bearer $HALCOR_KEY"</span></pre>
+      </section>
+
+      <section id="errors">
+        <h2><em>Errors</em></h2>
+        <p>Errors return JSON as <code class="i">{"error":{"code","message"}}</code>.</p>
+        <div class="tw"><table>
+          <tr><th>HTTP</th><th>Code</th><th>What to do</th></tr>
+          <tr><td>400</td><td><code>missing_input</code>, <code>bad_messages</code>, <code>bad_input</code>, <code>unknown_tool</code></td><td>Check the body. The message says what is missing.</td></tr>
+          <tr><td>401</td><td><code>missing_key</code>, <code>invalid_key</code></td><td>Check the Authorization header and the key.</td></tr>
+          <tr><td>403</td><td><code>pending_approval</code>, <code>inactive_key</code></td><td>The key is not active. Request a new one.</td></tr>
+          <tr><td>429</td><td><code>daily_limit</code></td><td>Limit reached. It resets at 00:00 UTC.</td></tr>
+          <tr><td>502</td><td><code>provider_error</code>, <code>format_error</code></td><td>Every model was busy, or the answer could not be read. Retry after a few seconds. Not counted.</td></tr>
+        </table></div>
+      </section>
+
+      <section id="limits">
+        <h2><em>Limits</em></h2>
+        <p>Each key gets <b>50 requests per day</b>, reset at 00:00 UTC. A request that fails on every model is not counted. Each request has a 9-second budget across models.</p>
+        <p>Without a key you can still try the live demos on the home page and the tools at <a class="gold" href="/tools">/tools</a> (20 free runs a day per network).</p>
+      </section>
+
+      <section id="models" style="border-bottom:0">
+        <h2><em>Models</em></h2>
+        <p>Halcor routes to the fastest available model first and falls back automatically. Current providers are Groq (open models) and Google Gemini. See live availability on the <a href="/status" class="gold">Status</a> page.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+document.querySelectorAll('.tabs').forEach(function(t){
+  var wrap=document.querySelector('.codewrap[data-group="'+t.dataset.group+'"]');
+  t.addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    t.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-selected',x===b?'true':'false'); });
+    wrap.querySelectorAll('pre').forEach(function(p){ p.hidden=p.dataset.lang!==b.dataset.lang; });
+  });
+});
+document.querySelectorAll('[data-copy]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var pre=[].find.call(b.parentNode.querySelectorAll('pre'),function(p){return !p.hidden;}), t=pre.textContent;
+    var ok=function(){ b.textContent='Copied'; setTimeout(function(){ b.textContent='Copy'; },1500); };
+    try{ navigator.clipboard.writeText(t).then(ok,function(){ b.textContent='Hold to copy'; }); }catch(e){ b.textContent='Hold to copy'; }
+  });
+});
+</script>

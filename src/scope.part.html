@@ -1,0 +1,125 @@
+@title: Halcor Project Scoper
+@desc: Describe a business problem and get an AI build plan in seconds: the system, how it works, integrations, timeline and engagement model.
+@path: /scope
+---
+<style>
+.sc{display:grid;grid-template-columns:1fr 1.15fr;gap:14px}
+.sc > *{min-width:0}
+textarea{resize:vertical;min-height:170px;line-height:1.55}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chips button{text-align:left}
+.cnt{font-family:var(--mono);font-size:11px;color:var(--dim);text-align:right;margin-top:6px}
+.empty{color:var(--dim);margin-top:16px;font-size:15px}
+.steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.steps3 b{display:block;font-weight:400;font-size:17px;margin:8px 0 4px}
+.steps3 p{color:var(--dim);font-size:14px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+@media (max-width:900px){.sc{grid-template-columns:1fr}.steps3{grid-template-columns:1fr}}
+@media (max-width:520px){.two{grid-template-columns:1fr}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Project Scoper</span>
+    <h1 style="margin-top:14px">From problem to <em>build plan</em> in seconds</h1>
+    <p>Tell us what slows your team down. Halcor's AI turns it into a concrete plan: what to build, how it works, what it connects to and how long it takes. Like the plan? Send it to us and we'll take it from there.</p>
+  </div>
+
+  <div class="sc">
+    <div class="panel">
+      <label for="brief">Describe your problem<textarea id="brief" maxlength="2500" placeholder="We get 300 support emails a day. Half are refund or shipping questions. Answers live in Notion and Shopify. Our team of 4 can't keep up."></textarea></label>
+      <div class="cnt"><span id="cnt">0</span> / 2500</div>
+      <span class="label" style="display:block;margin-top:10px">Or start from an example</span>
+      <div class="chips" id="chips"></div>
+      <div class="acts"><button class="btn" id="go" type="button">Scope my project ▸</button></div>
+      <p class="msg" id="msg" style="margin-top:12px"></p>
+      <p class="label" style="margin-top:6px">Free · no sign-up · don't paste passwords or customer data</p>
+    </div>
+    <div class="panel" aria-live="polite">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span class="label gold">Your build plan</span><span class="pill" id="badge" hidden></span></div>
+      <div id="res"><p class="empty">Your plan appears here: the system to build, how it works step by step, integrations, timeline and the right way to work with us.</p></div>
+      <div class="acts" id="acts" hidden>
+        <button class="btn" id="send" type="button">Send this plan to Halcor →</button>
+        <button class="mini" id="pdf" type="button">Download PDF</button>
+        <button class="mini" id="share" type="button">Share plan</button>
+        <button class="mini" id="copy" type="button">Copy plan</button>
+        <button class="mini" id="again" type="button">Refine</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">What happens next</span>
+    <div class="steps3">
+      <div><span class="label">01</span><b>Scope with AI</b><p>Get a first plan in seconds. Edit your description and run it again until it fits.</p></div>
+      <div><span class="label">02</span><b>Send it to us</b><p>The plan fills our contact form. Add your name and email and send.</p></div>
+      <div><span class="label">03</span><b>30-minute call</b><p>An engineer reviews it with you, checks your data and systems, and confirms scope and timeline.</p></div>
+    </div>
+  </div>
+</main>
+<script src="/kv-plan.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var EX=[
+    ['Support inbox','We get around 300 support emails a day. Most are refund, shipping and login questions. Answers are in our Notion help center and order data is in Shopify. A team of 4 can\'t keep up and replies take 2 days.'],
+    ['Invoices','Our finance team types 1,500 supplier invoices a month from PDF email attachments into NetSuite by hand. Errors in totals and duplicate payments happen every month.'],
+    ['Sales research','Our 12 SDRs spend an hour per lead researching the company on LinkedIn and news sites before writing a first email in HubSpot. We want more personalised outreach in less time.'],
+    ['Internal docs','Engineers and ops keep asking the same questions about runbooks, on-call and deploy steps. Answers are spread across Confluence, Google Drive and Slack threads. Data must stay inside our cloud.'],
+    ['Contract review','Our legal team of 3 reviews about 80 vendor contracts a month against our standard terms. Each takes 2 hours to find risky clauses like auto-renewal and liability caps.']
+  ];
+  $('chips').innerHTML=EX.map(function(e,i){return '<button class="mini" type="button" data-i="'+i+'">'+e[0]+'</button>'}).join('');
+  $('chips').onclick=function(e){var b=e.target.closest('[data-i]'); if(!b) return; $('brief').value=EX[b.dataset.i][1]; cnt(); $('brief').focus()};
+  function cnt(){$('cnt').textContent=$('brief').value.length}
+  $('brief').addEventListener('input',cnt);
+  try{var saved=sessionStorage.getItem('kv_brief'); if(saved){$('brief').value=saved; cnt()}}catch(e){}
+  try{var q=new URLSearchParams(location.search).get('q'); if(q){$('brief').value=q.slice(0,2500); cnt(); history.replaceState(null,'','/scope')}}catch(e){}
+
+  var plan='', fields={}, shared=null;
+  function render(text){
+    var r=KVPlan.render(text); fields=r.fields; $('res').innerHTML=r.html;
+    if(r.solution){ $('badge').hidden=false; $('badge').textContent=r.solution }
+  }
+  $('go').onclick=function(){
+    var t=$('brief').value.trim(), btn=this;
+    if(t.length<20){ $('msg').className='msg err'; $('msg').textContent='Add a bit more detail: what the work is, how much of it, and which tools you use.'; $('brief').focus(); return }
+    try{sessionStorage.setItem('kv_brief',t)}catch(e){}
+    btn.disabled=true; $('msg').className='msg'; $('msg').innerHTML='<span class="spin"></span> Designing your build plan…';
+    $('acts').hidden=true; $('badge').hidden=true; $('res').innerHTML='<p class="empty"><span class="spin"></span> Working on it. This takes a few seconds.</p>';
+    if(window.innerWidth<900) $('res').scrollIntoView({behavior:'smooth',block:'start'});
+    fetch('/api/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({solution:'scope',input:t})})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.error){ $('msg').className='msg err'; $('msg').textContent=d.error.message; $('res').innerHTML='<p class="empty">No plan yet.</p>'; return }
+        plan=(d.output||'').replace(/\*\*/g,'').trim(); shared=null; $('share').textContent='Share plan'; render(plan); $('acts').hidden=false;
+        $('msg').className='msg'; $('msg').textContent='Plan ready'+(d.demos_left_today!=null?' · '+d.demos_left_today+' runs left today':'')+'.';
+      })
+      .catch(function(){ $('msg').className='msg err'; $('msg').textContent='Could not reach Halcor. Check your connection and try again.'; $('res').innerHTML='<p class="empty">No plan yet.</p>' })
+      .then(function(){btn.disabled=false});
+  };
+  $('send').onclick=function(){
+    try{ localStorage.setItem('kv_scope',JSON.stringify({brief:$('brief').value.trim().slice(0,800),plan:plan.slice(0,2500),model:KVPlan.model(fields)})) }catch(e){}
+    location.href='/#contact';
+  };
+  $('pdf').onclick=function(){ KVPlan.pdf(plan,$('brief').value.trim(),shared) };
+  $('copy').onclick=function(){ KVPlan.copy('Halcor build plan\n\n'+plan,this,'Copy plan') };
+  $('share').onclick=function(){
+    var b=this;
+    function go(url){
+      if(navigator.share){ navigator.share({title:'Halcor build plan',text:'AI build plan from Halcor',url:url}).catch(function(){}) }
+      else KVPlan.copy(url,b,'Copy link');
+      $('msg').className='msg'; $('msg').innerHTML='Share link: <a class="gold" href="'+url+'">'+url.replace('https://','')+'</a>';
+    }
+    if(shared) return go(shared);
+    b.disabled=true; b.innerHTML='<span class="spin"></span>';
+    fetch('/api/plans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({brief:$('brief').value.trim(),plan:plan})})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.error){ b.textContent='Share plan'; $('msg').className='msg err'; $('msg').textContent=d.error.message; return }
+        shared=location.origin+'/plan?id='+d.id; b.textContent='Copy link'; go(shared);
+      })
+      .catch(function(){ b.textContent='Share plan'; $('msg').className='msg err'; $('msg').textContent='Could not create a link. Try again.' })
+      .then(function(){ b.disabled=false });
+  };
+  $('again').onclick=function(){ $('brief').focus(); $('brief').scrollIntoView({behavior:'smooth',block:'center'}) };
+})();
+</script>

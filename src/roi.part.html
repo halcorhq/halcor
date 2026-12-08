@@ -1,0 +1,124 @@
+@title: Halcor ROI Calculator
+@desc: Estimate the hours and money AI automation could save your team each year, and how fast a build pays for itself.
+@path: /roi
+---
+<style>
+.roi{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.roi > *{min-width:0}
+.fields{display:grid;gap:16px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f2 > *{min-width:0}
+.rng{display:flex;justify-content:space-between;align-items:baseline}
+.rng b{font-family:var(--mono);font-size:13px;color:var(--gold);font-weight:400;letter-spacing:0;text-transform:none}
+input[type=range]{padding:0;height:30px;accent-color:#ff5a1f;background:transparent;border:0}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.big{font-weight:300;font-size:clamp(40px,7vw,60px);letter-spacing:-.04em;line-height:1;margin-top:10px;font-variant-numeric:tabular-nums;color:var(--gold);overflow-wrap:anywhere}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.res > div{background:#f4ede0;border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.res b{display:block;font-weight:300;font-size:24px;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bars{margin-top:20px;display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.bar i{display:block;height:12px;border-radius:999px;background:linear-gradient(90deg,#e0400c,#ff5a1f);transition:width .4s;min-width:3px}
+.bar i.cost{background:#ddd3c2}
+.note{color:var(--dim);font-size:13px;margin-top:16px;line-height:1.55}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+@media (max-width:900px){.roi{grid-template-columns:1fr}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">ROI Calculator</span>
+    <h1 style="margin-top:14px">What is manual work <em>costing</em> you?</h1>
+    <p>Put in your own numbers. See how many hours and how much money automation could free up each year, and when a build pays for itself.</p>
+  </div>
+  <div class="roi">
+    <div class="panel">
+      <span class="label gold">Your team</span>
+      <div class="presets" id="presets"></div>
+      <div class="fields" style="margin-top:18px">
+        <label for="task">Task to automate<input id="task" maxlength="120" placeholder="Answering support emails"></label>
+        <div class="f2">
+          <label for="ppl">People doing it<input id="ppl" type="number" min="1" max="10000" value="4" inputmode="numeric"></label>
+          <label for="hrs">Hours each per week<input id="hrs" type="number" min="1" max="60" value="20" inputmode="decimal"></label>
+        </div>
+        <div class="f2">
+          <label for="rate">Cost per hour<input id="rate" type="number" min="1" max="1000000" value="30" inputmode="decimal"></label>
+          <label for="cur">Currency<select id="cur"><option value="USD">USD $</option><option value="EUR">EUR €</option><option value="SGD">SGD S$</option><option value="IDR">IDR Rp</option></select></label>
+        </div>
+        <label for="auto"><span class="rng">Share AI can take over <b id="autov">50%</b></span><input id="auto" type="range" min="10" max="90" step="5" value="50"></label>
+        <div class="f2">
+          <label for="build">Build budget (your estimate)<input id="build" type="number" min="0" value="25000" inputmode="numeric"></label>
+          <label for="run">Running cost per month<input id="run" type="number" min="0" value="500" inputmode="numeric"></label>
+        </div>
+      </div>
+    </div>
+    <div class="panel" aria-live="polite">
+      <span class="label gold">Estimated savings per year</span>
+      <div class="big" id="net">—</div>
+      <div class="res">
+        <div><span class="label">Hours freed / year</span><b id="hfree">—</b></div>
+        <div><span class="label">Full-time people</span><b id="fte">—</b></div>
+        <div><span class="label">Payback</span><b id="pay">—</b></div>
+        <div><span class="label">3-year return</span><b id="r3">—</b></div>
+      </div>
+      <div class="bars">
+        <div class="bar"><span>Today</span><i id="b1"></i></div>
+        <div class="bar"><span>With AI</span><i id="b2" class="cost"></i></div>
+      </div>
+      <p class="note">Assumes 48 working weeks a year and 1,800 hours per full-time person. Savings are after the monthly running cost. This is an estimate to guide a decision, not a quote. Real results depend on your data and process.</p>
+      <div class="acts">
+        <button class="btn" id="scope" type="button">Scope this project ▸</button>
+        <button class="mini" id="copy" type="button">Copy result</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var P=[
+    ['Support inbox','Answering support emails',4,20,30,60],
+    ['Invoice entry','Typing supplier invoices into the ERP',3,25,28,70],
+    ['Sales research','Researching leads before outreach',10,8,45,50],
+    ['Report writing','Building weekly reports from spreadsheets',2,10,50,70]
+  ];
+  $('presets').innerHTML=P.map(function(p,i){return '<button class="mini" type="button" data-i="'+i+'">'+p[0]+'</button>'}).join('');
+  $('presets').onclick=function(e){var b=e.target.closest('[data-i]'); if(!b) return; var p=P[b.dataset.i];
+    $('task').value=p[1]; $('ppl').value=p[2]; $('hrs').value=p[3]; $('rate').value=p[4]; $('auto').value=p[5]; calc()};
+  var SYM={USD:'$',EUR:'€',SGD:'S$',IDR:'Rp '};
+  function n(i){var v=parseFloat($(i).value); return isFinite(v)&&v>0?v:0}
+  function money(v){var c=$('cur').value, s=SYM[c], a=Math.abs(v), t;
+    if(c==='IDR'){ t=a>=1e9?(a/1e9).toFixed(1)+' M':a>=1e6?(a/1e6).toFixed(0)+' jt':Math.round(a).toLocaleString('id-ID') }
+    else t=a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e4?Math.round(a/1e3)+'K':Math.round(a).toLocaleString('en-US');
+    return (v<0?'−':'')+s+t}
+  var out={};
+  function calc(){
+    var ppl=n('ppl'), hrs=Math.min(n('hrs'),60), rate=n('rate'), auto=+$('auto').value/100, build=n('build'), run=n('run');
+    $('autov').textContent=Math.round(auto*100)+'%';
+    var hYear=ppl*hrs*48, freed=hYear*auto, costNow=hYear*rate, gross=freed*rate, net=gross-run*12;
+    var monthly=net/12, pay=monthly>0?build/monthly:Infinity, r3=net*3-build;
+    $('net').textContent=money(net);
+    $('hfree').textContent=Math.round(freed).toLocaleString('en-US');
+    $('fte').textContent=(freed/1800).toFixed(1);
+    $('pay').textContent=!isFinite(pay)?'Not yet':pay<1?'< 1 month':pay>60?'60+ months':Math.ceil(pay)+' months';
+    $('r3').textContent=money(r3);
+    var after=costNow-gross+run*12, mx=Math.max(costNow,after,1);
+    $('b1').style.width=(costNow/mx*100)+'%'; $('b2').style.width=(after/mx*100)+'%';
+    out={task:$('task').value.trim()||'manual work',ppl:ppl,hrs:hrs,freed:freed,net:net,pay:$('pay').textContent,auto:Math.round(auto*100)};
+  }
+  var FX={USD:1,EUR:0.92,SGD:1.3,IDR:16000}, prev='USD';
+  $('cur').addEventListener('change',function(){
+    var k=FX[this.value]/FX[prev]; prev=this.value;
+    ['rate','build','run'].forEach(function(i){ var v=parseFloat($(i).value)||0, r=v*k, mag=Math.pow(10,Math.max(0,Math.floor(Math.log10(r||1))-1)); $(i).value=Math.round(r/mag)*mag });
+    calc();
+  });
+  ['ppl','hrs','rate','auto','build','run','task'].forEach(function(i){$(i).addEventListener('input',calc)});
+  calc();
+  function summary(){return out.ppl+' people spend '+out.hrs+' hours a week each on '+out.task.charAt(0).toLowerCase()+out.task.slice(1)+'. We think AI could take over about '+out.auto+'% of it, around '+Math.round(out.freed).toLocaleString('en-US')+' hours a year ('+money(out.net)+' saved per year, payback '+out.pay.toLowerCase()+').'}
+  $('scope').onclick=function(){ location.href='/scope?q='+encodeURIComponent(summary()+' Describe how you would build it.') };
+  $('copy').onclick=function(){
+    var b=this, t='Halcor ROI estimate\n'+summary()+'\nhalcor.tech/roi';
+    function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy result'},1400)}
+    if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(t).then(ok); else { var x=document.createElement('textarea'); x.value=t; document.body.appendChild(x); x.select(); try{document.execCommand('copy');ok()}catch(e){} document.body.removeChild(x) }
+  };
+})();
+</script>

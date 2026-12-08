@@ -1,0 +1,50 @@
+@title: Halcor build plan
+@desc: An AI build plan created with the Halcor Project Scoper. Make your own in seconds.
+@path: /plan
+---
+<style>
+.brief{color:#4d463c;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+</style>
+<main class="wrap" style="max-width:860px">
+  <div class="page-head">
+    <span class="label gold">Shared build plan</span>
+    <h1 style="margin-top:14px">An AI <em>build plan</em></h1>
+    <p>Made with the Halcor Project Scoper. Review it, then talk to the team that can build it.</p>
+  </div>
+  <div class="panel" id="wrap">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span class="label gold">The plan</span><span class="pill" id="badge" hidden></span></div>
+    <div id="res"><p class="msg" style="margin-top:16px"><span class="spin"></span> Loading plan…</p></div>
+    <div id="briefbox" hidden style="margin-top:18px"><span class="label">The problem as described</span><p class="brief" id="brief"></p></div>
+    <div class="acts" id="acts" hidden>
+      <button class="btn" id="send" type="button">Discuss this plan with Halcor →</button>
+      <button class="mini" id="pdf" type="button">Download PDF</button>
+      <button class="mini" id="copy" type="button">Copy link</button>
+      <a class="mini" href="/scope" style="text-decoration:none">Make my own plan</a>
+    </div>
+    <p class="label" id="date" style="margin-top:16px"></p>
+  </div>
+</main>
+<script src="/kv-plan.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var id=new URLSearchParams(location.search).get('id')||'';
+  function nf(t){ $('res').innerHTML='<p class="msg err" style="margin-top:16px">'+t+'</p><div class="acts"><a class="btn" href="/scope">Make a plan</a></div>' }
+  if(!/^[A-Za-z0-9]{10}$/.test(id)) return nf('This link is not valid.');
+  fetch('/api/plans/'+id).then(function(r){return r.json()}).then(function(d){
+    if(d.error) return nf('This plan was not found. It may have been mistyped.');
+    var r=KVPlan.render(d.plan); $('res').innerHTML=r.html;
+    if(r.solution){ $('badge').hidden=false; $('badge').textContent=r.solution }
+    if(d.brief){ $('briefbox').hidden=false; $('brief').textContent=d.brief }
+    if(d.created) $('date').textContent='Created '+new Date(d.created).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+    $('acts').hidden=false;
+    $('send').onclick=function(){
+      try{ localStorage.setItem('kv_scope',JSON.stringify({brief:(d.brief||'').slice(0,800),plan:d.plan.slice(0,2500),model:KVPlan.model(r.fields)})) }catch(e){}
+      location.href='/#contact';
+    };
+    $('copy').onclick=function(){ KVPlan.copy(location.href,this,'Copy link') };
+    $('pdf').onclick=function(){ KVPlan.pdf(d.plan,d.brief||'',location.href) };
+  }).catch(function(){ nf('Could not load the plan. Check your connection.') });
+})();
+</script>

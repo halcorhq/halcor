@@ -1,0 +1,118 @@
+@title: AI Readiness Check · Halcor
+@desc: Nine quick questions to see if a process is ready for AI: task, volume, data, systems, owner, metric, risk and budget. Get a score, your weakest areas and the next three steps.
+@path: /readiness
+---
+<style>
+.rq{display:grid;gap:14px}
+.q{padding:18px}
+.q h2{font-weight:400;font-size:18px;letter-spacing:-.01em;margin:6px 0 12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opts button{text-align:left;background:#fffdf8;border:1px solid var(--line);border-radius:12px;padding:11px 13px;color:var(--text);cursor:pointer;font:inherit;font-size:14px;line-height:1.4;min-width:0}
+.opts button[aria-pressed="true"]{border-color:var(--gold);background:#fff0e3}
+.prog{height:4px;background:#f1e9db;border-radius:4px;overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+.score{font-family:var(--serif,inherit);font-size:64px;line-height:1;letter-spacing:-.03em}
+.bars{display:grid;gap:8px;margin-top:14px}
+.bar{display:grid;grid-template-columns:120px 1fr 34px;gap:10px;align-items:center;font-size:13px}
+.bar span:first-child{color:var(--dim)}
+.bar b{display:block;height:6px;border-radius:6px;background:#f1e9db;position:relative;overflow:hidden}
+.bar b i{position:absolute;inset:0 auto 0 0;background:var(--gold)}
+.bar b i.lo{background:#c98a4b}
+.steps{margin:10px 0 0 18px;line-height:1.6}
+.steps li{margin-top:8px}
+.steps b{font-weight:500}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+@media (max-width:640px){.opts{grid-template-columns:1fr}.bar{grid-template-columns:96px 1fr 30px}}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">AI Readiness Check</span>
+    <h1 style="margin-top:14px">Is this process <em>ready for AI</em>?</h1>
+    <p>Pick one process you want to improve and answer nine questions. You get a score, the areas holding you back and three concrete next steps. It takes about two minutes and runs entirely in your browser.</p>
+  </div>
+
+  <div class="panel" style="margin-bottom:14px">
+    <label>Which process are you thinking about? (optional)<input id="proc" maxlength="300" placeholder="e.g. Answering customer support emails"></label>
+    <div class="prog" aria-hidden="true"><i id="prog"></i></div>
+    <p class="label" style="margin-top:8px"><span id="done">0</span> of 9 answered</p>
+  </div>
+
+  <div class="rq" id="rq"></div>
+
+  <div class="panel" id="result" style="margin-top:14px" hidden aria-live="polite">
+    <span class="label gold">Your result</span>
+    <div class="row" style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">
+      <div class="score"><span id="score">0</span><span style="font-size:22px;color:var(--dim)">/100</span></div>
+      <div><span class="pill" id="level"></span><p id="levelTxt" style="color:var(--dim);margin-top:8px;max-width:520px"></p></div>
+    </div>
+    <div class="bars" id="bars"></div>
+    <h2 style="font-weight:400;font-size:20px;margin-top:22px">Your next three steps</h2>
+    <ol class="steps" id="steps"></ol>
+    <div class="acts">
+      <a class="btn" id="toScope" href="/scope">Turn this into a build plan ▸</a>
+      <button class="mini" id="copy" type="button">Copy result</button>
+      <button class="mini" id="reset" type="button">Start over</button>
+    </div>
+    <p class="label" style="margin-top:14px">How the score works: each answer is worth 0 to 3 points, nine questions, 27 points in total, shown out of 100. It is the checklist our engineers use on first calls, not a benchmark against other companies.</p>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var Q=[
+    {k:'Task',q:'How clearly can you describe the task?',o:['Not sure yet, we just want to use AI','A general area, like "support" or "finance"','A specific process with clear steps','A specific process, and we know how long it takes today'],
+      fix:'Write the process down as steps: what comes in, what a person does, what goes out. Pick the one step that takes the most time.'},
+    {k:'Volume',q:'How often does this work happen?',o:['A few times a month','Every week','Every day','Dozens or hundreds of times a day'],
+      fix:'Count how many times the task happens per week. Low-volume work rarely pays back an AI build; look for a more frequent task first.'},
+    {k:'Knowledge',q:'Where is the information needed to do the task?',o:['Mostly in people\'s heads','Scattered across chats, emails and files','Mostly in documents or one or two tools','In systems we can export or reach by API'],
+      fix:'Collect the documents, FAQs or past examples people use to do the task into one folder. AI can only use what is written down.'},
+    {k:'Data quality',q:'How good are your past examples or records?',o:['We don\'t really have any','Some, but messy and inconsistent','Mostly consistent','Clean, with good examples of correct output'],
+      fix:'Gather 20 to 50 real examples of the task done well (input and correct output). They become your test set for any AI pilot.'},
+    {k:'Systems',q:'Can software reach the systems involved?',o:['No access, or very old systems','Only by exporting files by hand','Some systems have APIs','Yes, APIs and admin access are available'],
+      fix:'List every system the task touches and check which ones have an API or export. Ask IT for read access to one of them.'},
+    {k:'Owner',q:'Who would own this project?',o:['Nobody yet','Someone interested, but with no time','A named owner with a few hours a week','An owner with time and an engineer to help'],
+      fix:'Name one owner who can give 2 to 4 hours a week for a month: answering questions, reviewing output and deciding.'},
+    {k:'Metric',q:'How will you know it worked?',o:['We haven\'t thought about it','A rough idea, like "save time"','We know today\'s number (time, cost, errors)','We know today\'s number and a target'],
+      fix:'Measure today\'s baseline for one number, such as minutes per ticket or errors per month, and set a target for the pilot.'},
+    {k:'Risk',q:'Are there rules about the data involved?',o:['We don\'t know','Sensitive data and no policy yet','A policy exists but AI use needs review','Cleared to use, or we can keep it private'],
+      fix:'Ask your security or legal contact which data can go to an AI service, and whether it must stay in your own cloud.'},
+    {k:'Budget',q:'Is there budget and time for it?',o:['No','We are only exploring','Likely budget this quarter','Budget and timeline are approved'],
+      fix:'Estimate what the task costs today in hours per month times hourly cost. That number makes the budget conversation easy.'}
+  ];
+  var A=new Array(Q.length).fill(null);
+  $('rq').innerHTML=Q.map(function(x,i){return '<div class="panel q"><span class="label">'+String(i+1).padStart(2,'0')+' · '+x.k+'</span><h2>'+x.q+'</h2><div class="opts" data-q="'+i+'">'+x.o.map(function(o,j){return '<button type="button" aria-pressed="false" data-v="'+j+'">'+o+'</button>'}).join('')+'</div></div>'}).join('');
+  $('rq').onclick=function(e){
+    var b=e.target.closest('[data-v]'); if(!b) return;
+    var g=b.parentNode, i=+g.dataset.q; A[i]=+b.dataset.v;
+    [].forEach.call(g.children,function(c){c.setAttribute('aria-pressed',c===b)});
+    update();
+    var next=$('rq').children[i+1];
+    if(A.indexOf(null)>-1 && next && A[i+1]===null) next.scrollIntoView({behavior:'smooth',block:'center'});
+  };
+  var LV=[[0,'Explore first','The idea is still early. Do the groundwork below before spending on a build.'],[40,'Prepare','Some pieces are in place. Fix the weakest areas and you are ready for a small pilot.'],[65,'Pilot-ready','You can run a 2 to 4 week pilot on a narrow slice of this process.'],[85,'Build-ready','The basics are covered. Scope it, build it and measure it against your baseline.']];
+  var last='';
+  function update(){
+    var n=A.filter(function(x){return x!==null}).length;
+    $('done').textContent=n; $('prog').style.width=(n/Q.length*100)+'%';
+    if(n<Q.length){ $('result').hidden=true; return }
+    var sum=A.reduce(function(s,x){return s+x},0), score=Math.round(sum/27*100), lv=LV.filter(function(l){return score>=l[0]}).pop();
+    $('score').textContent=score; $('level').textContent=lv[1]; $('levelTxt').textContent=lv[2];
+    $('bars').innerHTML=Q.map(function(x,i){return '<div class="bar"><span>'+x.k+'</span><b><i class="'+(A[i]<2?'lo':'')+'" style="width:'+(A[i]/3*100)+'%"></i></b><span>'+A[i]+'/3</span></div>'}).join('');
+    var weak=Q.map(function(x,i){return {i:i,v:A[i]}}).sort(function(a,b){return a.v-b.v||a.i-b.i}).slice(0,3);
+    var allTop=weak[0].v===3;
+    $('steps').innerHTML=allTop?'<li><b>Scope it.</b> Turn this process into a build plan with the Project Scoper.</li><li><b>Pick a pilot slice.</b> Start with the highest-volume part of the process.</li><li><b>Measure.</b> Compare the pilot against your baseline after two weeks.</li>':weak.map(function(w){return '<li><b>'+Q[w.i].k+'.</b> '+Q[w.i].fix+'</li>'}).join('');
+    var proc=$('proc').value.trim();
+    var brief=(proc?'Process: '+proc+'. ':'')+Q.map(function(x,i){return x.k+': '+x.o[A[i]]}).join('. ')+'.';
+    $('toScope').href='/scope?q='+encodeURIComponent(brief.slice(0,2400));
+    last='Halcor AI Readiness Check'+(proc?' · '+proc:'')+'\nScore: '+score+'/100 ('+lv[1]+')\n\n'+Q.map(function(x,i){return x.k+': '+A[i]+'/3 · '+x.o[A[i]]}).join('\n')+'\n\nNext steps:\n'+[].map.call($('steps').children,function(li,i){return (i+1)+'. '+li.textContent}).join('\n')+'\n\nhalcor.tech/readiness';
+    $('result').hidden=false;
+    $('result').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  $('proc').addEventListener('change',function(){ if(A.indexOf(null)<0) update() });
+  $('copy').onclick=function(){
+    var b=this; function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy result'},1400)}
+    if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(last).then(ok); else { var t=document.createElement('textarea'); t.value=last; document.body.appendChild(t); t.select(); try{document.execCommand('copy');ok()}catch(e){} t.remove() }
+  };
+  $('reset').onclick=function(){ A.fill(null); [].forEach.call(document.querySelectorAll('.opts button'),function(b){b.setAttribute('aria-pressed','false')}); update(); window.scrollTo({top:0,behavior:'smooth'}) };
+})();
+</script>
