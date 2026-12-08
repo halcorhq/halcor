@@ -1,0 +1,588 @@
+// Halcor API — one Netlify Function that serves every /api/* route.
+//
+// Environment variables (Netlify → Site configuration → Environment variables):
+//   GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY   (set any you have; at least one)
+//   GEMINI_MODEL, GROQ_MODEL, OPENAI_MODEL, ANTHROPIC_MODEL            (optional model overrides)
+//   DEFAULT_PROVIDER   gemini | groq | openai | anthropic              (optional)
+//   KEY_MODE           auto | approval   (auto = keys work at once; approval = you activate them)
+//   DAILY_LIMIT        requests per key per day (default 50)
+//   ADMIN_TOKEN        long secret used on /admin.html to approve or revoke keys
+
+export const config = { path: "/api/*" };
+
+// Base URLs: Netlify's AI Gateway injects *_BASE_URL plus placeholder keys when you have not set your own key.
+// If you set your own key, calls go straight to the provider (e.g. Gemini's free tier).
+const PROVIDERS = {
+  gemini: { env: "GEMINI_API_KEY", model: "GEMINI_MODEL", fallbackModel: "gemini-3.8-flash", baseEnv: "GOOGLE_GEMINI_BASE_URL", base: "https://generativelanguage.googleapis.com" },
+  groq: { env: "GROQ_API_KEY", model: "GROQ_MODEL", fallbackModel: "llama-3.3-70b-versatile", baseEnv: "GROQ_BASE_URL", base: "https://api.groq.com/openai/v1" },
+  openai: { env: "OPENAI_API_KEY", model: "OPENAI_MODEL", fallbackModel: "gpt-4o-mini", baseEnv: "OPENAI_BASE_URL", base: "https://api.openai.com/v1" },
+  anthropic: { env: "ANTHROPIC_API_KEY", model: "ANTHROPIC_MODEL", fallbackModel: "claude-haiku-4-5", baseEnv: "ANTHROPIC_BASE_URL", base: "https://api.anthropic.com" },
+};
+const baseFor = (p) => (env(PROVIDERS[p].baseEnv) || PROVIDERS[p].base).replace(/\/+$/, "");
+const viaGateway = (p) => !!env(PROVIDERS[p].baseEnv) && /netlify/i.test(env(PROVIDERS[p].baseEnv));
+const ORDER = ["gemini", "groq", "openai", "anthropic"];
+
+// ---------- helpers ----------
+const env = (k) => {
+  try { if (globalThis.Netlify?.env?.get) { const v = Netlify.env.get(k); if (v !== undefined) return v; } } catch {}
+  return process.env[k];
+};
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+};
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json", ...CORS } });
+const fail = (status, code, message) => json({ error: { code, message } }, status);
+
+let _store;
+async function store() {
+  if (_store) return _store;
+  if (globalThis.__HALCOR_STORE__) return (_store = globalThis.__HALCOR_STORE__); // tests
+  const { getStore } = await import("@netlify/blobs");
+  return (_store = getStore({ name: "halcor-api", consistency: "strong" }));
+}
+const getJSON = async (k) => (await store()).get(k, { type: "json" });
+const setJSON = async (k, v) => (await store()).setJSON(k, v);
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function newKey() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const a = new Uint32Array(32);
+  crypto.getRandomValues(a);
+  return "kv_live_" + [...a].map((n) => chars[n % chars.length]).join("");
+}
+const today = () => new Date().toISOString().slice(0, 10);
+const dailyLimit = () => Math.max(1, parseInt(env("DAILY_LIMIT") || "50", 10) || 50);
+const keyMode = () => ((env("KEY_MODE") || "auto").toLowerCase() === "approval" ? "approval" : "auto");
+// ENABLED_PROVIDERS (optional, e.g. "gemini,groq") limits which providers can be used.
+const configured = () => {
+  const allow = (env("ENABLED_PROVIDERS") || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+  return ORDER.filter((p) => !!env(PROVIDERS[p].env) && (!allow.length || allow.includes(p)));
+};
+const modelFor = (p) => env(PROVIDERS[p].model) || PROVIDERS[p].fallbackModel;
+// Backup models tried in order when the main one is busy or retired (override with e.g. GEMINI_FALLBACK_MODELS="a,b").
+const DEFAULT_BACKUPS = { gemini: ["gemini-flash-lite-latest", "gemini-flash-latest"], groq: ["llama-3.1-8b-instant", "openai/gpt-oss-20b"], openai: [], anthropic: [] };
+const fallbackModels = (p) => {
+  const v = env(p.toUpperCase() + "_FALLBACK_MODELS");
+  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : DEFAULT_BACKUPS[p];
+};
+const validEmail = (e) => typeof e === "string" && e.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const clientIp = (req, ctx) => ctx?.ip || req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+
+async function readBody(req) {
+  try { return await req.json(); } catch { return null; }
+}
+function bearer(req) {
+  const h = req.headers.get("authorization") || "";
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : null;
+}
+
+// ---------- providers ----------
+async function callProvider(provider, model, { system, messages, maxTokens, temperature, signal }) {
+  const key = env(PROVIDERS[provider].env);
+  if (provider === "gemini") {
+    // Gemini 3.x thinks deeply by default, which is too slow for a 10-second function. Ask for light thinking.
+    const level = (env("GEMINI_THINKING_LEVEL") || "low").toLowerCase();
+    const send = async (withThinking) => {
+      const generationConfig = { maxOutputTokens: maxTokens, ...(temperature !== undefined ? { temperature } : {}) };
+      if (withThinking && level !== "off") generationConfig.thinkingConfig = { thinkingLevel: level };
+      const body = {
+        contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+        generationConfig,
+      };
+      if (system) body.systemInstruction = { parts: [{ text: system }] };
+      const r = await fetch(`${baseFor("gemini")}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal,
+      });
+      const d = await r.json().catch(() => ({}));
+      return { r, d };
+    };
+    let { r, d } = await send(true);
+    // Older models reject thinkingLevel: try once more without it.
+    if (r.status === 400 && /think/i.test(d?.error?.message || "")) ({ r, d } = await send(false));
+    if (!r.ok) throw providerError(r.status, d?.error?.message);
+    const text = (d.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+    return { text, tokens: { input: d.usageMetadata?.promptTokenCount, output: d.usageMetadata?.candidatesTokenCount } };
+  }
+  if (provider === "groq" || provider === "openai") {
+    const url = `${baseFor(provider)}/chat/completions`;
+    const body = { model, messages: [...(system ? [{ role: "system", content: system }] : []), ...messages] };
+    if (provider === "openai") body.max_completion_tokens = maxTokens; else body.max_tokens = maxTokens;
+    if (temperature !== undefined) body.temperature = temperature;
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body), signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw providerError(r.status, d?.error?.message);
+    return { text: d.choices?.[0]?.message?.content || "", tokens: { input: d.usage?.prompt_tokens, output: d.usage?.completion_tokens } };
+  }
+  if (provider === "anthropic") {
+    const body = { model, max_tokens: maxTokens, messages };
+    if (system) body.system = system;
+    if (temperature !== undefined) body.temperature = temperature;
+    const r = await fetch(`${baseFor("anthropic")}/v1/messages`, {
+      method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body), signal,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw providerError(r.status, d?.error?.message);
+    return { text: (d.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""), tokens: { input: d.usage?.input_tokens, output: d.usage?.output_tokens } };
+  }
+  throw providerError(400, "Unknown provider");
+}
+function providerError(status, message) {
+  const e = new Error(message || `Provider returned ${status}`);
+  e.status = status;
+  return e;
+}
+
+
+// ---------- Solution demos (no key needed, limited per network) ----------
+const DEMOS = {
+  scope: {
+    system: "You are a solutions architect at Halcor, an AI engineering studio that builds production AI: vertical agents, workflow automation, private on-prem AI, LLMOps, enterprise integrations and internal tools. The user describes a business problem. Write a short, concrete project plan in plain English using exactly these headings, each on its own line followed by the content:\nProblem: <one sentence restating the real problem>\nRecommended build: <name of the system, one sentence>\nHalcor solution: <one of: AI agents | Workflow automation | Private AI | LLMOps | Enterprise integration | Internal tools>\nHow it works:\n1. <step>\n2. <step>\n3. <step>\n4. <step>\nData and access needed: <comma-separated list>\nIntegrations: <systems it connects to>\nTimeline: <phases with weeks, e.g. Week 1-2 prototype, Week 3-4 pilot, Week 5-6 production>\nEngagement: <exactly one of: Full product pod | Fixed-price project | Embedded engineers>\nSuccess metric: <one measurable target>\nMain risk: <one risk and how to reduce it>\nNo prices. No markdown symbols like ** or #. If the request is not a business or software problem, say briefly what kind of problem Halcor can help with.",
+    max: 700,
+  },
+  agents: {
+    system: "You are a vertical AI agent for a B2B software company's support desk. Triage the ticket. Reply in exactly this format:\nCategory: <billing|bug|access|feature|other>\nPriority: <P1|P2|P3>\nRoute to: <team>\nNext action: <one sentence>\nDraft reply: <2-3 friendly sentences to the customer>",
+    max: 400,
+  },
+  automation: {
+    system: "You automate invoice processing. Extract fields from the text and return ONLY compact JSON with keys: vendor, invoice_number, invoice_date, due_date, currency, subtotal, tax, total, line_items (array of {description, qty, unit_price}), needs_human_review (boolean), review_reason. Use null when a field is missing. Set needs_human_review true if totals do not add up or anything is ambiguous.",
+    max: 500,
+  },
+  private: {
+    system: "You are a private company assistant answering ONLY from the internal policy below. If the answer is not in the policy, say you don't know. Keep answers to 2-4 sentences and end with the section you used in brackets, like [Policy 2.1].\n\nINTERNAL POLICY\n1.1 Remote work: staff may work remotely up to 3 days per week; Tuesdays are in-office for all teams.\n1.2 Equipment: each employee gets one laptop and one monitor; a second monitor needs manager approval.\n2.1 Travel: economy class for flights under 6 hours; premium economy allowed above 6 hours.\n2.2 Expenses: submit receipts within 30 days in the finance portal; meals are capped at USD 60 per day.\n3.1 Leave: 20 days paid leave per year; up to 5 unused days roll over to the next year.\n3.2 Sick leave: no fixed cap; a doctor's note is needed after 3 consecutive days.",
+    max: 300,
+  },
+  llmops: {
+    system: "You are an LLM evaluation judge. The user gives a QUESTION, a REFERENCE answer and a MODEL answer. Score the model answer from 1 to 5 on each of: correctness, completeness, grounding (no invented facts), tone. Then give an overall verdict PASS or FAIL (FAIL if correctness < 4 or grounding < 4) and one sentence explaining the main issue. Format as:\nCorrectness: n/5\nCompleteness: n/5\nGrounding: n/5\nTone: n/5\nVerdict: PASS|FAIL\nWhy: <one sentence>",
+    max: 300,
+  },
+  enterprise: {
+    system: "You turn messy messages into a ready-to-file Jira ticket. Return exactly:\nSummary: <max 10 words>\nType: <Bug|Task|Story>\nPriority: <Highest|High|Medium|Low>\nComponent: <best guess>\nDescription: <2-3 sentences>\nSteps to reproduce: <numbered, or 'n/a'>\nAcceptance criteria: <2-3 bullet points>",
+    max: 450,
+  },
+  internal: {
+    system: "You are an internal IT helpdesk assistant. Answer using ONLY these knowledge-base articles and cite them like [KB-12]. If they don't cover it, say so and suggest opening a ticket. Keep it to short numbered steps.\n\nKB-12 VPN: Install GlobalProtect from the self-service portal. Portal address: vpn.company.example. Sign in with SSO. If it hangs on 'Connecting', restart the GlobalProtect service.\nKB-19 Password reset: Go to id.company.example, choose 'Forgot password', approve the push on your MFA app. Passwords expire every 90 days.\nKB-27 New laptop: Request in the IT portal under Hardware > Laptop. Standard delivery is 3 business days. Bring the old laptop to IT on the day you receive the new one.\nKB-31 Printer: Office printers are added automatically on the office Wi-Fi. If missing, open Settings > Printers and add 'Floor-<n>-Print'.",
+    max: 350,
+  },
+};
+
+async function runModels({ system, messages, maxTokens, temperature, preferred }) {
+  const available = configured();
+  if (!available.length) return { error: fail(503, "no_provider", "No AI provider is configured on the server yet.") };
+  const def = (preferred || env("DEFAULT_PROVIDER") || "").toLowerCase();
+  const chain = available.includes(def) ? [def, ...available.filter((p) => p !== def)] : available;
+  const started = Date.now();
+  const deadline = started + 9000;
+  const errors = [];
+  for (const provider of chain) {
+    const models = [modelFor(provider), ...fallbackModels(provider).filter((m) => m !== modelFor(provider))];
+    for (let i = 0; i < models.length; i++) {
+      const left = deadline - Date.now();
+      if (left < 1200) break;
+      const budget = i < models.length - 1 ? Math.min(left - 1500, 6000) : left - 200;
+      try {
+        const out = await callProvider(provider, models[i], { system, messages, maxTokens, temperature, signal: AbortSignal.timeout(Math.max(budget, 800)) });
+        return { provider, model: models[i], text: out.text, latency_ms: Date.now() - started };
+      } catch (e) {
+        const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+        errors.push({ provider, model: models[i], status: timedOut ? 504 : e.status || 500 });
+      }
+    }
+    if (deadline - Date.now() < 1200) break;
+  }
+  return { failed: true, errors };
+}
+
+async function demo(req, ctx) {
+  const body = await readBody(req);
+  const d = DEMOS[String(body?.solution || "")];
+  if (!d) return fail(400, "unknown_demo", `solution must be one of: ${Object.keys(DEMOS).join(", ")}.`);
+  const input = typeof body.input === "string" ? body.input.trim().slice(0, body.solution === "scope" ? 2500 : 1500) : "";
+  if (input.length < 3) return fail(400, "missing_input", "Type something for the demo to work on.");
+  const limit = Math.max(1, parseInt(env("DEMO_DAILY_LIMIT") || "20", 10) || 20);
+  const k = `demo/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const used = (await getJSON(k))?.count || 0;
+  if (used >= limit) return fail(429, "demo_limit", `You've used today's ${limit} free demos. Get a free API key in the API section for more.`);
+  await setJSON(k, { count: used + 1 });
+  const r = await runModels({ system: d.system, messages: [{ role: "user", content: input }], maxTokens: d.max, temperature: 0.2 });
+  if (r.error) return r.error;
+  if (r.failed) { await setJSON(k, { count: used }); return json({ error: { code: "provider_error", message: "The models are busy right now. Try again in a few seconds." } }, 502); }
+  return json({ solution: body.solution, output: r.text, provider: r.provider, model: r.model, latency_ms: r.latency_ms, demos_left_today: limit - used - 1 });
+}
+
+
+// ---------- Tools: work on the user's own text (free per network, or with a key) ----------
+const TOOL_MAX_INPUT = 12000;
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/[\s ]+/g, " ").trim();
+function parseJSONOut(text) {
+  let t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+}
+const str = (v, n = 2000) => (typeof v === "string" ? v.trim().slice(0, n) : v == null ? null : String(v).slice(0, n));
+const TOOLS = {
+  ask: {
+    max: 600,
+    prepare(body) {
+      const text = str(body.text, TOOL_MAX_INPUT) || "";
+      const question = str(body.question, 500) || "";
+      if (text.length < 20) return { err: "Paste the document text (at least 20 characters)." };
+      if (question.length < 3) return { err: "Type a question about the document." };
+      return {
+        system: "You answer questions using ONLY the DOCUMENT the user gives you. Never use outside knowledge and never guess. Return ONLY JSON: {\"found\": true|false, \"answer\": \"<short answer, 1-3 sentences, in the language of the question>\", \"quote\": \"<one exact sentence or phrase copied character-for-character from the DOCUMENT that supports the answer>\"}. If the DOCUMENT does not contain the answer, return {\"found\": false, \"answer\": \"The document does not say.\", \"quote\": \"\"}.",
+        input: `DOCUMENT:\n${text}\n\nQUESTION: ${question}`,
+        text,
+      };
+    },
+    finish(out, p) {
+      const found = out.found !== false && !!str(out.answer);
+      const quote = found ? str(out.quote, 600) || "" : "";
+      const verified = !!quote && quote.length >= 4 && norm(p.text).includes(norm(quote));
+      return { found, answer: str(out.answer, 1500) || "The document does not say.", quote, quote_verified: verified };
+    },
+  },
+  summarize: {
+    max: 800,
+    prepare(body) {
+      const text = str(body.text, TOOL_MAX_INPUT) || "";
+      if (text.length < 80) return { err: "Paste a longer text to summarize (at least 80 characters)." };
+      return {
+        system: "You summarize the TEXT the user gives you, using ONLY what it says. Write in the same language as the TEXT. Return ONLY JSON: {\"summary\": \"<2-4 sentences>\", \"key_points\": [\"<point>\", ... up to 6], \"action_items\": [{\"task\": \"<what needs doing>\", \"owner\": \"<person named in the TEXT, or null>\", \"due\": \"<deadline written in the TEXT, or null>\"}]}. Only list action items the TEXT actually asks for or agrees on; use an empty array if there are none. Never invent names, numbers or dates.",
+        input: text,
+        text,
+      };
+    },
+    finish(out) {
+      const arr = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
+      return {
+        summary: str(out.summary, 1500) || "",
+        key_points: arr(out.key_points, 6).map((x) => str(x, 400)).filter(Boolean),
+        action_items: arr(out.action_items, 12).filter((x) => x && str(x.task)).map((x) => ({ task: str(x.task, 400), owner: str(x.owner, 80) || null, due: str(x.due, 80) || null })),
+      };
+    },
+  },
+  extract: {
+    max: 1500,
+    prepare(body) {
+      const text = str(body.text, TOOL_MAX_INPUT) || "";
+      let fields = Array.isArray(body.fields) ? body.fields : typeof body.fields === "string" ? body.fields.split(",") : [];
+      fields = [...new Set(fields.map((f) => str(f, 40)).filter(Boolean))].slice(0, 15);
+      if (text.length < 10) return { err: "Paste the text to extract from." };
+      if (!fields.length) return { err: "List at least one field to extract, e.g. name, email, company." };
+      return {
+        system: `You extract structured data from the TEXT the user gives you. Fields: ${JSON.stringify(fields)}. The TEXT may contain one record or many (for example a list of people or orders): return one row per record. Copy values exactly as written in the TEXT. Use null when a value is not in the TEXT. Never guess or invent values. Return ONLY JSON: {"rows": [{${fields.map((f) => JSON.stringify(f) + ": ...").join(", ")}}]}. At most 50 rows.`,
+        input: text,
+        text,
+        fields,
+      };
+    },
+    finish(out, p) {
+      const hay = norm(p.text);
+      const rows = (Array.isArray(out.rows) ? out.rows : []).slice(0, 50).filter((r) => r && typeof r === "object").map((r) => {
+        const row = {}; const unverified = [];
+        for (const f of p.fields) {
+          const v = r[f] == null || r[f] === "" || r[f] === "null" ? null : typeof r[f] === "object" ? JSON.stringify(r[f]) : r[f];
+          row[f] = v;
+          if (v !== null && !hay.includes(norm(v))) unverified.push(f);
+        }
+        return { ...row, _unverified: unverified };
+      }).filter((r) => p.fields.some((f) => r[f] !== null));
+      return { fields: p.fields, rows };
+    },
+  },
+};
+async function runTool(name, body) {
+  const t = TOOLS[name];
+  if (!t) return { status: 400, data: { error: { code: "unknown_tool", message: `tool must be one of: ${Object.keys(TOOLS).join(", ")}.` } } };
+  if (!body || typeof body !== "object") return { status: 400, data: { error: { code: "invalid_json", message: "Send a JSON body." } } };
+  const p = t.prepare(body);
+  if (p.err) return { status: 400, data: { error: { code: "bad_input", message: p.err } } };
+  const r = await runModels({ system: p.system, messages: [{ role: "user", content: p.input }], maxTokens: t.max, temperature: 0 });
+  if (r.error) return { status: r.error.status, data: await r.error.json(), refund: true };
+  if (r.failed) return { status: 502, data: { error: { code: "provider_error", message: "The models are busy right now. Try again in a few seconds." } }, refund: true };
+  const out = parseJSONOut(r.text);
+  if (!out) return { status: 502, data: { error: { code: "format_error", message: "The model returned an unreadable answer. Please try again." } }, refund: true };
+  return { status: 200, data: { tool: name, result: t.finish(out, p), provider: r.provider, model: r.model, latency_ms: r.latency_ms } };
+}
+async function toolFree(req, ctx) {
+  const body = await readBody(req);
+  const limit = Math.max(1, parseInt(env("TOOL_DAILY_LIMIT") || "20", 10) || 20);
+  const k = `tool-rate/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const used = (await getJSON(k))?.count || 0;
+  if (used >= limit) return fail(429, "tool_limit", `You've used today's ${limit} free tool runs. Get a free API key on the API Docs page for more.`);
+  await setJSON(k, { count: used + 1 });
+  const r = await runTool(String(body?.tool || ""), body);
+  if (r.status !== 200) { await setJSON(k, { count: used }); return json(r.data, r.status); }
+  return json({ ...r.data, runs_left_today: limit - used - 1 });
+}
+async function toolKey(req, name) {
+  const a = await authKey(req);
+  if (a.error) return a.error;
+  const uKey = `usage/${a.hash}/${today()}`;
+  const used = (await getJSON(uKey))?.count || 0;
+  if (used >= dailyLimit()) return fail(429, "daily_limit", `Daily limit of ${dailyLimit()} requests reached. It resets at 00:00 UTC.`);
+  await setJSON(uKey, { count: used + 1 });
+  const r = await runTool(name, await readBody(req));
+  if (r.status !== 200) { await setJSON(uKey, { count: used }); return json(r.data, r.status); }
+  return json({ ...r.data, usage: { requests_today: used + 1, daily_limit: dailyLimit() } });
+}
+
+// ---------- Shared build plans (from /scope) ----------
+async function createPlan(req, ctx) {
+  const body = await readBody(req);
+  const plan = typeof body?.plan === "string" ? body.plan.trim().slice(0, 4000) : "";
+  const brief = typeof body?.brief === "string" ? body.brief.trim().slice(0, 2500) : "";
+  if (plan.length < 40) return fail(400, "missing_plan", "Create a plan first, then share it.");
+  const limit = Math.max(1, parseInt(env("PLAN_DAILY_LIMIT") || "20", 10) || 20);
+  const k = `plan-rate/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const used = (await getJSON(k))?.count || 0;
+  if (used >= limit) return fail(429, "plan_limit", `You've shared ${limit} plans today. Try again tomorrow.`);
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const a = new Uint32Array(10);
+  crypto.getRandomValues(a);
+  const id = [...a].map((n) => chars[n % chars.length]).join("");
+  await setJSON(`plans/${id}`, { brief, plan, created: new Date().toISOString() });
+  await setJSON(k, { count: used + 1 });
+  return json({ id, url: `https://halcor.tech/plan?id=${id}` });
+}
+async function getPlan(id) {
+  if (!/^[A-Za-z0-9]{10}$/.test(id)) return fail(404, "not_found", "Plan not found.");
+  const p = await getJSON(`plans/${id}`);
+  if (!p) return fail(404, "not_found", "Plan not found.");
+  return json({ id, brief: p.brief, plan: p.plan, created: p.created });
+}
+
+// ---------- Usage history for a key ----------
+async function usageHistory(req) {
+  const a = await authKey(req);
+  if (a.error) return a.error;
+  const days = Math.min(30, Math.max(1, parseInt(new URL(req.url).searchParams.get("days") || "7", 10) || 7));
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    out.push({ date: d, requests: (await getJSON(`usage/${a.hash}/${d}`))?.count || 0 });
+  }
+  return json({ email: a.rec.email, status: a.rec.status, prefix: a.rec.prefix, created_at: a.rec.created_at, daily_limit: dailyLimit(), today: out[out.length - 1].requests, history: out });
+}
+
+// ---------- Status (cached 5 minutes so it costs almost nothing) ----------
+async function status() {
+  const cached = await getJSON("status/latest");
+  if (cached && Date.now() - cached.checked_ms < 5 * 60 * 1000) return json(cached);
+  const providers = configured();
+  const results = await Promise.all(providers.map(async (p) => {
+    const t0 = Date.now();
+    try {
+      await callProvider(p, modelFor(p), { system: "Reply with OK.", messages: [{ role: "user", content: "ping" }], maxTokens: 16, temperature: 0, signal: AbortSignal.timeout(6000) });
+      return { provider: p, model: modelFor(p), ok: true, latency_ms: Date.now() - t0 };
+    } catch (e) {
+      const busy = e?.status === 503 || e?.status === 429 || e?.name === "TimeoutError";
+      return { provider: p, model: modelFor(p), ok: false, state: busy ? "busy" : "down", latency_ms: Date.now() - t0 };
+    }
+  }));
+  const okCount = results.filter((r) => r.ok).length;
+  const data = { overall: okCount === results.length && okCount ? "operational" : okCount ? "degraded" : "down",
+    api: "operational", providers: results, checked_at: new Date().toISOString(), checked_ms: Date.now() };
+  await setJSON("status/latest", data);
+  return json(data);
+}
+
+// ---------- routes ----------
+async function health() {
+  return json({ ok: true, service: "Halcor API", version: "v1", providers: configured(), via_netlify_gateway: configured().filter(viaGateway), key_mode: keyMode(), daily_limit: dailyLimit() });
+}
+
+async function createKey(req, ctx) {
+  const body = await readBody(req);
+  const email = (body?.email || "").trim().toLowerCase();
+  if (!validEmail(email)) return fail(400, "invalid_email", "Send a valid email as {\"email\": \"you@company.com\"}.");
+
+  // Up to 5 new keys per IP per day.
+  const ipKey = `ip/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const ipCount = (await getJSON(ipKey))?.count || 0;
+  if (ipCount >= 5) return fail(429, "too_many_keys", "Too many keys requested from this network today. Try again tomorrow.");
+  await setJSON(ipKey, { count: ipCount + 1 });
+
+  // One key per email: requesting again replaces (revokes) the old key.
+  const prev = await getJSON(`email/${email}`);
+  let status = keyMode() === "approval" ? "pending" : "active";
+  if (prev?.hash) {
+    const old = await getJSON(`key/${prev.hash}`);
+    if (old) {
+      if (old.status === "active") status = "active"; // already approved emails stay approved
+      if (old.status === "revoked") return fail(403, "revoked", "This email has been revoked. Contact the Halcor team.");
+      await setJSON(`key/${prev.hash}`, { ...old, status: "replaced", replaced_at: new Date().toISOString() });
+    }
+  }
+  const key = newKey();
+  const hash = await sha256(key);
+  const record = { email, status, created_at: new Date().toISOString(), prefix: key.slice(0, 12) };
+  await setJSON(`key/${hash}`, record);
+  await setJSON(`email/${email}`, { hash });
+  const index = (await getJSON("index/emails")) || [];
+  if (!index.includes(email)) { index.push(email); await setJSON("index/emails", index); }
+
+  return json({
+    key,
+    status,
+    daily_limit: dailyLimit(),
+    message: status === "active"
+      ? "Your key is live. Store it now: it is shown only once."
+      : "Your key is created and waiting for approval. Store it now: it is shown only once and will start working once approved.",
+  }, 201);
+}
+
+async function authKey(req) {
+  const key = bearer(req);
+  if (!key || !key.startsWith("kv_live_")) return { error: fail(401, "missing_key", "Add your key as: Authorization: Bearer kv_live_…") };
+  const hash = await sha256(key);
+  const rec = await getJSON(`key/${hash}`);
+  if (!rec) return { error: fail(401, "invalid_key", "This API key is not recognised.") };
+  if (rec.status === "pending") return { error: fail(403, "pending_approval", "This key is waiting for approval.") };
+  if (rec.status !== "active") return { error: fail(403, "inactive_key", `This key is ${rec.status}.`) };
+  return { hash, rec };
+}
+
+async function usage(req) {
+  const a = await authKey(req);
+  if (a.error) return a.error;
+  const used = (await getJSON(`usage/${a.hash}/${today()}`))?.count || 0;
+  return json({ email: a.rec.email, status: a.rec.status, date: today(), requests_today: used, daily_limit: dailyLimit() });
+}
+
+async function chat(req) {
+  const a = await authKey(req);
+  if (a.error) return a.error;
+
+  const body = await readBody(req);
+  if (!body) return fail(400, "invalid_json", "Send a JSON body.");
+  let messages = Array.isArray(body.messages) ? body.messages : null;
+  if (!messages && typeof body.input === "string") messages = [{ role: "user", content: body.input }];
+  if (!messages || !messages.length) return fail(400, "missing_input", "Send \"input\" (text) or \"messages\" (array of {role, content}).");
+  messages = messages
+    .filter((m) => m && typeof m.content === "string" && m.content.trim())
+    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content.slice(0, 20000) }))
+    .slice(-30);
+  if (!messages.length || messages[messages.length - 1].role !== "user") return fail(400, "bad_messages", "The last message must be from the user.");
+  const system = typeof body.system === "string" ? body.system.slice(0, 8000) : "You are Halcor, a concise and accurate AI assistant.";
+  const maxTokens = Math.min(Math.max(parseInt(body.max_tokens, 10) || 1024, 16), 4096);
+  const temperature = typeof body.temperature === "number" ? Math.min(Math.max(body.temperature, 0), 1) : undefined;
+
+  const available = configured();
+  if (!available.length) return fail(503, "no_provider", "No AI provider is configured on the server yet.");
+  let chain;
+  if (body.provider) {
+    const p = String(body.provider).toLowerCase();
+    if (!PROVIDERS[p]) return fail(400, "unknown_provider", `Provider must be one of: ${ORDER.join(", ")}.`);
+    if (!available.includes(p)) return fail(400, "provider_unavailable", `"${p}" is not enabled. Enabled: ${available.join(", ")}.`);
+    chain = [p];
+  } else {
+    const def = (env("DEFAULT_PROVIDER") || "").toLowerCase();
+    chain = available.includes(def) ? [def, ...available.filter((p) => p !== def)] : available;
+  }
+
+  // Daily limit per key (counted before the call so bursts can't overshoot).
+  const uKey = `usage/${a.hash}/${today()}`;
+  const used = (await getJSON(uKey))?.count || 0;
+  if (used >= dailyLimit()) return fail(429, "daily_limit", `Daily limit of ${dailyLimit()} requests reached. It resets at 00:00 UTC.`);
+  await setJSON(uKey, { count: used + 1 });
+
+  const started = Date.now();
+  const errors = [];
+  // Netlify cuts synchronous functions off at about 10 seconds, so every attempt shares a 9-second budget.
+  const deadline = started + 9000;
+  for (const provider of chain) {
+    const primary = body.provider && typeof body.model === "string" && body.model ? body.model : modelFor(provider);
+    const models = [primary, ...fallbackModels(provider).filter((m) => m !== primary)];
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i];
+      const left = deadline - Date.now();
+      if (left < 1200) break;
+      // Give the main model most of the time, but keep room for a backup.
+      const budget = i < models.length - 1 ? Math.min(left - 1500, 6000) : left - 200;
+      try {
+        const out = await callProvider(provider, model, { system, messages, maxTokens, temperature, signal: AbortSignal.timeout(Math.max(budget, 800)) });
+        return json({
+          id: "run_" + (await sha256(a.hash + started + Math.random())).slice(0, 20),
+          object: "chat.completion",
+          provider,
+          model,
+          output: out.text,
+          tokens: out.tokens,
+          latency_ms: Date.now() - started,
+          usage: { requests_today: used + 1, daily_limit: dailyLimit() },
+        });
+      } catch (e) {
+        const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+        errors.push({ provider, model, status: timedOut ? 504 : e.status || 500, message: timedOut ? "Timed out" : String(e.message || e).slice(0, 300) });
+      }
+    }
+    if (deadline - Date.now() < 1200) break;
+  }
+  // All providers failed: give the request back.
+  await setJSON(uKey, { count: used });
+  return json({ error: { code: "provider_error", message: "The AI provider could not answer. Try again shortly.", attempts: errors } }, 502);
+}
+
+async function admin(req, action) {
+  const token = env("ADMIN_TOKEN");
+  if (!token || token.length < 12) return fail(503, "admin_disabled", "Set ADMIN_TOKEN (12+ characters) in Netlify to use admin.");
+  if (bearer(req) !== token) return fail(401, "unauthorized", "Wrong admin token.");
+
+  if (action === "keys" && req.method === "GET") {
+    const emails = (await getJSON("index/emails")) || [];
+    const rows = [];
+    for (const email of emails) {
+      const ref = await getJSON(`email/${email}`);
+      const rec = ref?.hash ? await getJSON(`key/${ref.hash}`) : null;
+      if (!rec) continue;
+      const used = (await getJSON(`usage/${ref.hash}/${today()}`))?.count || 0;
+      rows.push({ email, status: rec.status, prefix: rec.prefix, created_at: rec.created_at, requests_today: used });
+    }
+    rows.sort((x, y) => (y.created_at || "").localeCompare(x.created_at || ""));
+    return json({ key_mode: keyMode(), daily_limit: dailyLimit(), providers: configured(), keys: rows });
+  }
+  if ((action === "approve" || action === "revoke") && req.method === "POST") {
+    const body = await readBody(req);
+    const email = (body?.email || "").trim().toLowerCase();
+    const ref = await getJSON(`email/${email}`);
+    if (!ref?.hash) return fail(404, "not_found", "No key for that email.");
+    const rec = await getJSON(`key/${ref.hash}`);
+    if (!rec) return fail(404, "not_found", "No key for that email.");
+    rec.status = action === "approve" ? "active" : "revoked";
+    rec[action + "d_at"] = new Date().toISOString();
+    await setJSON(`key/${ref.hash}`, rec);
+    return json({ email, status: rec.status });
+  }
+  return fail(404, "not_found", "Unknown admin route.");
+}
+
+export default async (req, ctx) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const path = new URL(req.url).pathname.replace(/\/+$/, "");
+  try {
+    if (path === "/api/health" || path === "/api/v1") return await health();
+    if (path === "/api/keys" && req.method === "POST") return await createKey(req, ctx);
+    if (path === "/api/v1/chat" && req.method === "POST") return await chat(req);
+    if (path === "/api/v1/usage" && req.method === "GET") return await usage(req);
+    if (path === "/api/demo" && req.method === "POST") return await demo(req, ctx);
+    if (path === "/api/v1/usage/history" && req.method === "GET") return await usageHistory(req);
+    if (path === "/api/status" && req.method === "GET") return await status();
+    if (path === "/api/tool" && req.method === "POST") return await toolFree(req, ctx);
+    if (path.startsWith("/api/v1/tools/") && req.method === "POST") return await toolKey(req, path.slice("/api/v1/tools/".length));
+    if (path === "/api/plans" && req.method === "POST") return await createPlan(req, ctx);
+    if (path.startsWith("/api/plans/") && req.method === "GET") return await getPlan(path.slice("/api/plans/".length));
+    if (path.startsWith("/api/admin/")) return await admin(req, path.slice("/api/admin/".length));
+    return fail(404, "not_found", "Unknown route. See /api/health.");
+  } catch (e) {
+    console.error(e);
+    return fail(500, "server_error", "Something went wrong on our side.");
+  }
+};
