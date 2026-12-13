@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fbf6ec">
-<title>Halcor Holder Tier · more API for $HALC holders</title>
-<meta name="description" content="Hold $HALC and link your wallet to your Halcor API key to get a higher daily limit. Free signature, no transaction.">
+<title>Halcor Holder Tier · connect your wallet</title>
+<meta name="description" content="Connect your wallet and sign one free message. Hold 1,000,000 $HALC or more to open the Holder Studio and get 500 API requests a day. No email, no transaction.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Halcor">
-<meta property="og:title" content="Halcor Holder Tier · more API for $HALC holders">
-<meta property="og:description" content="Hold $HALC and link your wallet to your Halcor API key to get a higher daily limit. Free signature, no transaction.">
+<meta property="og:title" content="Halcor Holder Tier · connect your wallet">
+<meta property="og:description" content="Connect your wallet and sign one free message. Hold 1,000,000 $HALC or more to open the Holder Studio and get 500 API requests a day. No email, no transaction.">
 <meta property="og:image" content="https://halcor.tech/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@halcorHQ">
@@ -20,6 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/kv.css">
+<script src="/wallet.js" defer></script>
 <style>
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
 .step b{display:block;font-weight:400;font-size:20px;letter-spacing:-.02em;margin-top:10px}
@@ -34,154 +35,151 @@
 .kv dd{margin:0;overflow-wrap:anywhere}
 .badge{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:999px;background:#f4ede0;color:#4d463c}
 .badge.ok{background:#e4f3ea;color:#1f6b3f}.badge.no{background:#fff1e6;color:#8a3a12}
-#st,#manual{display:none}
+#st,#manual,#keybox{display:none}
+.big{font-size:15px!important;padding:15px 26px!important}
+.keyline{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}.keyline code{flex:1;min-width:200px;padding:11px 14px;border-radius:10px;background:#f4ede0;font-size:13px;overflow-wrap:anywhere}
 textarea{min-height:150px;font-family:var(--mono);font-size:12.5px}
 .safe{background:#fff7e8;border:1px solid #f3dcb0;border-radius:14px;padding:16px 18px;font-size:14.5px;color:#6b4a12;margin-top:14px}
 @media (max-width:760px){.steps,.tiers{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders" aria-current="page">Holders</a><a href="/studio">Studio</a><a href="/status">Status</a></nav></div></header>
+<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders" aria-current="page">Holders</a><a href="/studio">Studio</a><a href="/status">Status</a></nav><a class="wbtn" href="/holders" data-wallet-btn>Connect wallet</a></div></header>
 
 <main class="wrap">
   <div class="page-head">
     <span class="label gold">$HALC holders</span>
     <h1 style="margin-top:14px">More API for <em>holders</em></h1>
-    <p>Hold $HALC, link your wallet to your Halcor API key, and your key gets a higher daily limit. Linking is a free signature: no transaction, no gas, no tokens move.</p>
+    <p>Connect your wallet and sign one free message. If it holds enough $HALC, the Holder Studio opens and your API limit goes up. No email, no transaction, no gas.</p>
+  </div>
+
+  <div class="panel" id="signin" style="margin-top:4px">
+    <span class="label gold">Sign in</span>
+    <p style="margin-top:10px;font-size:16px;color:#4d463c">Works in your wallet app's browser: Bitget Wallet, MetaMask, Rabby, Coinbase Wallet and others.</p>
+    <div class="row" style="margin-top:16px">
+      <button class="btn big" type="button" id="connect">Connect wallet</button>
+      <button class="mini" type="button" id="showManual">Sign in another app</button>
+    </div>
+    <p class="msg" id="wmsg" style="margin-top:12px"></p>
+  </div>
+
+  <div class="panel" id="st" style="margin-top:4px">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="label gold">Your wallet</span><span class="badge" id="badge"></span></div>
+    <dl class="kv"><dt>Wallet</dt><dd id="dAddr"></dd><dt>$HALC</dt><dd id="dBal">–</dd><dt>Daily limit</dt><dd id="dLim">–</dd><dt>Checked</dt><dd id="dChk">–</dd></dl>
+    <p id="need" style="margin-top:14px;color:#8a3a12;display:none"></p>
+    <div class="row" style="margin-top:18px">
+      <a class="btn big" href="/studio" id="toStudio" style="display:none">Open Holder Studio →</a>
+      <button class="mini" type="button" id="refresh">Refresh balance</button>
+      <button class="mini" type="button" id="showKey">Show my API key</button>
+      <button class="mini" type="button" id="disc">Disconnect</button>
+    </div>
+    <div id="keybox" style="margin-top:14px">
+      <span class="label">API key for this wallet</span>
+      <div class="keyline"><code id="kv"></code><button class="mini" type="button" id="copyKey">Copy</button></div>
+      <p style="margin-top:8px;font-size:13.5px;color:#6f6658">Use it in your own code with the <a class="gold" href="/docs">API docs</a>. Keep it private, like a password. Don't show it in screenshots.</p>
+    </div>
+    <p class="msg" id="smsg" style="margin-top:10px"></p>
+  </div>
+
+  <div class="panel" id="manual" style="margin-top:14px">
+    <span class="label gold">Sign in another app</span>
+    <p style="margin-top:10px;color:#4d463c">For wallets without a built-in browser. Paste your wallet address, copy the message, sign it with "Sign message" in your wallet, then paste the signature. Each message works once, for 10 minutes.</p>
+    <div class="row" style="margin-top:12px">
+      <label for="mAddr">Wallet address<input id="mAddr" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn" type="button" id="getMsg">Get message</button>
+    </div>
+    <label for="mText" style="margin-top:12px;display:block">Message<textarea id="mText" readonly></textarea></label>
+    <p style="margin-top:8px"><button class="mini" type="button" id="copyMsg">Copy message</button></p>
+    <div class="row" style="margin-top:12px">
+      <label for="mSig">Signature<input id="mSig" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn" type="button" id="mVerify">Sign in</button>
+    </div>
+    <p class="msg" id="mmsg" style="margin-top:10px"></p>
   </div>
 
   <div class="tiers">
-    <div class="panel tier"><span class="label">Standard key</span><b id="tStd">50</b><span class="label" style="display:block;margin-top:6px">requests a day</span></div>
+    <div class="panel tier"><span class="label">Any wallet</span><b id="tStd">50</b><span class="label" style="display:block;margin-top:6px">API requests a day</span></div>
     <div class="panel tier on"><span class="label gold">Holder tier</span><b id="tHold">500</b><span class="label" style="display:block;margin-top:6px">requests a day · hold <span id="tMin">1,000,000</span> $HALC or more</span><p style="margin-top:12px;font-size:14.5px;color:#4d463c">Plus the <a class="gold" href="/studio">Holder Studio</a>: compare up to 3 models side by side, and ask questions across your own PDF, Word, text and CSV files.</p></div>
   </div>
 
   <div class="steps">
-    <div class="panel step"><span class="label gold">Step 1</span><b>Paste your API key</b><p>No key yet? <a class="gold" href="/#api">Get one free</a>. Your key stays in this browser.</p></div>
-    <div class="panel step"><span class="label gold">Step 2</span><b>Sign one message</b><p>Your wallet shows a short text to sign. It proves the wallet is yours. It is not a transaction.</p></div>
-    <div class="panel step"><span class="label gold">Step 3</span><b>Limit goes up</b><p>We read your $HALC balance on Robinhood Chain and re-check it every 6 hours.</p></div>
+    <div class="panel step"><span class="label gold">Step 1</span><b>Connect wallet</b><p>Open halcor.tech in your wallet app and tap Connect wallet.</p></div>
+    <div class="panel step"><span class="label gold">Step 2</span><b>Sign one message</b><p>A short text that proves the wallet is yours. Free, and not a transaction.</p></div>
+    <div class="panel step"><span class="label gold">Step 3</span><b>Use the Studio</b><p>We read your $HALC on Robinhood Chain and re-check it every 6 hours.</p></div>
   </div>
 
-  <div class="panel" style="margin-top:14px">
-    <form class="row" id="f">
-      <label for="key">API key<input id="key" placeholder="kv_live_…" autocomplete="off" spellcheck="false"></label>
-      <button class="btn" type="submit">Check my key</button>
-    </form>
-    <p class="msg" id="msg" style="margin-top:10px"></p>
-  </div>
-
-  <div id="st">
-    <div class="panel" style="margin-top:14px">
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="label gold">Your key</span><span class="badge" id="badge"></span></div>
-      <dl class="kv"><dt>Daily limit</dt><dd id="dLim"></dd><dt>Wallet</dt><dd id="dAddr">Not linked</dd><dt>$HALC</dt><dd id="dBal">–</dd><dt>Checked</dt><dd id="dChk">–</dd></dl>
-      <div class="row" style="margin-top:18px">
-        <button class="btn" type="button" id="connect">Connect wallet and sign</button>
-        <button class="mini" type="button" id="showManual">Sign in another app</button>
-        <button class="mini" type="button" id="unlink" style="display:none">Unlink wallet</button>
-        <a class="btn" href="/studio" id="toStudio" style="display:none">Open Holder Studio →</a>
-      </div>
-      <p class="msg" id="wmsg" style="margin-top:10px"></p>
-    </div>
-
-    <div class="panel" id="manual" style="margin-top:14px">
-      <span class="label gold">Sign in another app</span>
-      <p style="margin-top:10px;color:#4d463c">Copy this message, sign it with "Sign message" in your wallet (personal_sign), then paste the wallet address and the signature. The message works once, for 10 minutes.</p>
-      <label for="mText" style="margin-top:12px;display:block">Message<textarea id="mText" readonly></textarea></label>
-      <p style="margin-top:8px"><button class="mini" type="button" id="copyMsg">Copy message</button> <button class="mini" type="button" id="newMsg">New message</button></p>
-      <div class="row" style="margin-top:12px">
-        <label for="mAddr">Wallet address<input id="mAddr" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
-        <label for="mSig">Signature<input id="mSig" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
-        <button class="btn" type="button" id="mVerify">Verify</button>
-      </div>
-      <p class="msg" id="mmsg" style="margin-top:10px"></p>
-    </div>
-  </div>
-
-  <div class="safe"><b>Stay safe.</b> Halcor only ever asks you to sign the plain text message shown here. We never ask for a transaction, a token approval, your seed phrase or a private key. If anything asks for those, close it.</div>
+  <div class="safe"><b>Stay safe.</b> Halcor only ever asks you to sign a plain text message that starts with "Sign in to Halcor". We never ask for a transaction, a token approval, your seed phrase or a private key. If anything asks for those, close it.</div>
 
   <div class="panel" style="margin-top:14px">
     <span class="label gold">Good to know</span>
     <dl class="kv">
       <dt>Token</dt><dd><code>0x821582a216ecc20d4caec7caa04bf759ee2cf3c4</code> on Robinhood Chain</dd>
-      <dt>One wallet</dt><dd>A wallet backs one key at a time. Linking it to a new key removes it from the old one.</dd>
-      <dt>If you sell</dt><dd>The next balance check (within 6 hours) returns the key to the standard limit.</dd>
-      <dt>On mobile</dt><dd>Open halcor.tech/holders in your wallet app's browser (for example Bitget Wallet, MetaMask or Rabby), or use "Sign in another app".</dd>
-      <dt>API</dt><dd><a class="gold" href="/docs#holders">Holder endpoints in the docs</a></dd>
+      <dt>Stay signed in</dt><dd>This device stays signed in until you tap Disconnect. Signing in again later gives the same API key.</dd>
+      <dt>If you sell</dt><dd>The next balance check (within 6 hours) returns the wallet to the standard limit.</dd>
+      <dt>Email keys</dt><dd>Keys made with an email still work. A wallet backs one key at a time, so signing in here moves the holder tier to this wallet's key.</dd>
+      <dt>API</dt><dd><a class="gold" href="/docs#holders">Wallet and holder endpoints in the docs</a></dd>
     </dl>
   </div>
 </main>
 <script>
 (function(){
   var $=function(id){return document.getElementById(id);};
-  var keyIn=$('key'), msg=$('msg'), wmsg=$('wmsg'), mmsg=$('mmsg'), key='';
-  try{ keyIn.value=localStorage.getItem('kv_key')||''; }catch(e){}
+  var HW=function(){ return window.HalcorWallet; };
   var fmt=function(n){ return Number(n).toLocaleString('en-US',{maximumFractionDigits:2}); };
+  var MIN=1000000;
   fetch('/api/health').then(function(r){return r.json();}).then(function(h){
-    if(h&&h.holder_tier){ $('tStd').textContent=h.daily_limit; $('tHold').textContent=h.holder_tier.daily_limit; $('tMin').textContent=fmt(h.holder_tier.min_tokens); }
+    if(h&&h.holder_tier){ $('tStd').textContent=h.daily_limit; $('tHold').textContent=h.holder_tier.daily_limit; MIN=h.holder_tier.min_tokens; $('tMin').textContent=fmt(MIN); }
   }).catch(function(){});
-  function api(path,opt){
-    opt=opt||{}; opt.headers=Object.assign({'Authorization':'Bearer '+key,'Content-Type':'application/json'},opt.headers||{});
-    return fetch(path,opt).then(function(r){ return r.json().then(function(d){ if(d&&d.error) throw new Error(d.error.message); return d; }); });
-  }
+  function say(el,t,err){ el.className='msg'+(err?' err':''); el.textContent=t||''; }
   function show(d){
-    $('st').style.display='block';
+    var connected=!!(d&&d.linked);
+    $('signin').style.display=connected?'none':'block';
+    $('st').style.display=connected?'block':'none';
+    if(!connected) return;
+    $('manual').style.display='none';
+    $('dAddr').textContent=d.address;
+    $('dBal').textContent=fmt(d.balance)+' $HALC';
     $('dLim').textContent=d.daily_limit+' requests a day';
-    $('dAddr').textContent=d.linked?d.address:'Not linked';
-    $('dBal').textContent=d.linked?fmt(d.balance)+' $HALC':'–';
-    $('dChk').textContent=d.linked&&d.checked_at?new Date(d.checked_at).toLocaleString():'–';
+    $('dChk').textContent=d.checked_at?new Date(d.checked_at).toLocaleString():'–';
     var b=$('badge');
-    if(d.active){ b.className='badge ok'; b.textContent='Holder tier active'; }
-    else if(d.linked){ b.className='badge no'; b.textContent='Below '+fmt(d.min_tokens)+' $HALC'; }
-    else { b.className='badge'; b.textContent='Standard'; }
-    $('unlink').style.display=d.linked?'inline-flex':'none'; $('toStudio').style.display=d.active?'inline-flex':'none';
+    if(d.active){ b.className='badge ok'; b.textContent='Holder tier active'; $('need').style.display='none'; }
+    else { b.className='badge no'; b.textContent='Below '+fmt(d.min_tokens)+' $HALC';
+      $('need').style.display='block'; $('need').textContent='This wallet holds '+fmt(d.balance)+' $HALC. The Holder Studio needs '+fmt(d.min_tokens)+'. Switch to the wallet that holds your $HALC, Disconnect, and connect again.'; }
+    $('toStudio').style.display=d.active?'inline-flex':'none';
   }
-  function load(){
-    key=keyIn.value.trim();
-    if(!/^kv_live_/.test(key)){ msg.className='msg err'; msg.textContent='Paste a key that starts with kv_live_.'; return; }
-    msg.className='msg'; msg.textContent='Checking…';
-    api('/api/v1/holder').then(function(d){ try{ localStorage.setItem('kv_key',key); }catch(e){} msg.textContent=''; show(d); })
-      .catch(function(e){ msg.className='msg err'; msg.textContent=e.message||'Could not reach the API.'; });
+  function status(){
+    var key=HW()&&HW().key(); if(!key||!HW().address()){ show(null); return; }
+    say($('smsg'),'Checking…');
+    fetch('/api/v1/holder',{headers:{'Authorization':'Bearer '+key}}).then(function(r){return r.json();}).then(function(d){
+      if(d.error){ if(/invalid_key|inactive_key/.test(d.error.code)){ HW().disconnect(); show(null); say($('wmsg'),'Please connect again.'); return; } throw new Error(d.error.message); }
+      say($('smsg'),''); show(d);
+    }).catch(function(e){ say($('smsg'),e.message||'Could not reach the API.',true); });
   }
-  $('f').addEventListener('submit',function(e){ e.preventDefault(); load(); });
-  function verify(address,signature,out){
-    out.className='msg'; out.textContent='Checking your $HALC balance…';
-    return api('/api/v1/holder/verify',{method:'POST',body:JSON.stringify({address:address,signature:signature})}).then(function(d){
-      show(d); out.className='msg';
-      out.textContent=d.active?'Done. Your key now has '+d.daily_limit+' requests a day.':'Wallet linked, but it holds '+fmt(d.balance)+' $HALC. The holder tier needs '+fmt(d.min_tokens)+'.';
-    });
-  }
-  function toHex(s){ return '0x'+Array.from(new TextEncoder().encode(s)).map(function(b){return b.toString(16).padStart(2,'0');}).join(''); }
+  function done(d){ show(d.holder); say($('smsg'), d.holder.active?'Signed in. Your Holder Studio is open.':'Signed in.'); }
   $('connect').onclick=function(){
-    var eth=window.ethereum;
-    if(!eth){ wmsg.className='msg err'; wmsg.textContent='No wallet found in this browser. Open this page in your wallet app, or use "Sign in another app".'; return; }
-    var addr;
-    wmsg.className='msg'; wmsg.textContent='Open your wallet…';
-    eth.request({method:'eth_requestAccounts'}).then(function(a){
-      addr=a[0]; return api('/api/v1/holder/challenge',{method:'POST'});
-    }).then(function(c){
-      wmsg.textContent='Sign the message in your wallet. It is free and is not a transaction.';
-      return eth.request({method:'personal_sign',params:[toHex(c.message),addr]});
-    }).then(function(sig){ return verify(addr,sig,wmsg); })
-      .catch(function(e){ wmsg.className='msg err'; wmsg.textContent=(e&&e.code===4001)?'You cancelled in the wallet.':(e.message||'Something went wrong.'); });
+    HW().connect(function(t){ say($('wmsg'),t); }).then(function(d){ say($('wmsg'),''); done(d); })
+      .catch(function(e){ say($('wmsg'),e.message||'Something went wrong.',true); });
   };
-  function newMsg(){
-    mmsg.textContent='';
-    return api('/api/v1/holder/challenge',{method:'POST'}).then(function(c){ $('mText').value=c.message; })
-      .catch(function(e){ mmsg.className='msg err'; mmsg.textContent=e.message; });
-  }
-  $('showManual').onclick=function(){ $('manual').style.display='block'; newMsg(); $('manual').scrollIntoView({behavior:'smooth'}); };
-  $('newMsg').onclick=newMsg;
-  $('copyMsg').onclick=function(){ var t=$('mText').value; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ mmsg.className='msg'; mmsg.textContent='Message copied.'; }).catch(function(){ $('mText').select(); }); };
+  $('showManual').onclick=function(){ $('manual').style.display='block'; $('manual').scrollIntoView({behavior:'smooth'}); };
+  $('getMsg').onclick=function(){
+    var a=$('mAddr').value.trim();
+    if(!/^0x[0-9a-fA-F]{40}$/.test(a)){ say($('mmsg'),'Paste the wallet address (0x + 40 characters).',true); return; }
+    say($('mmsg'),''); HW().message(a).then(function(m){ $('mText').value=m; }).catch(function(e){ say($('mmsg'),e.message,true); });
+  };
+  $('copyMsg').onclick=function(){ var t=$('mText').value; if(!t) return; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ say($('mmsg'),'Message copied.'); }).catch(function(){ $('mText').select(); }); };
   $('mVerify').onclick=function(){
     var a=$('mAddr').value.trim(), s=$('mSig').value.trim();
-    if(!/^0x[0-9a-fA-F]{40}$/.test(a)){ mmsg.className='msg err'; mmsg.textContent='Paste the wallet address (0x + 40 characters).'; return; }
-    if(!/^0x[0-9a-fA-F]{130}$/.test(s)){ mmsg.className='msg err'; mmsg.textContent='Paste the full signature (0x + 130 characters).'; return; }
-    verify(a,s,mmsg).catch(function(e){ mmsg.className='msg err'; mmsg.textContent=e.message; });
+    if(!/^0x[0-9a-fA-F]{40}$/.test(a)){ say($('mmsg'),'Paste the wallet address (0x + 40 characters).',true); return; }
+    if(!/^0x[0-9a-fA-F]{130}$/.test(s)){ say($('mmsg'),'Paste the full signature (0x + 130 characters).',true); return; }
+    say($('mmsg'),'Checking your $HALC balance…');
+    HW().finishManual(a,s).then(function(d){ say($('mmsg'),''); done(d); window.scrollTo({top:0,behavior:'smooth'}); }).catch(function(e){ say($('mmsg'),e.message,true); });
   };
-  $('unlink').onclick=function(){
-    api('/api/v1/holder/unlink',{method:'POST'}).then(function(d){ show(d); wmsg.className='msg'; wmsg.textContent='Wallet unlinked. Your key is back to the standard limit.'; })
-      .catch(function(e){ wmsg.className='msg err'; wmsg.textContent=e.message; });
-  };
-  if(keyIn.value) load();
+  $('refresh').onclick=status;
+  $('showKey').onclick=function(){ var open=$('keybox').style.display==='block'; $('keybox').style.display=open?'none':'block'; $('kv').textContent=HW().key(); $('showKey').textContent=open?'Show my API key':'Hide API key'; };
+  $('copyKey').onclick=function(){ (navigator.clipboard?navigator.clipboard.writeText(HW().key()):Promise.reject()).then(function(){ $('copyKey').textContent='Copied'; setTimeout(function(){ $('copyKey').textContent='Copy'; },1500); }).catch(function(){}); };
+  $('disc').onclick=function(){ HW().disconnect(); $('keybox').style.display='none'; $('showKey').textContent='Show my API key'; show(null); say($('wmsg'),'Disconnected on this device.'); };
+  function start(){ if(!window.HalcorWallet) return setTimeout(start,30); status(); }
+  start();
 })();
 </script>
 <footer class="foot"><div class="wrap"><a class="logo" href="/"><img src="/mark.png" alt="" style="width:26px;height:26px"><b style="font-size:12px">HALCOR</b></a><nav><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders">$HALC holders</a><a href="/studio">Holder Studio</a><a href="/status">Status</a><a href="/changelog">Changelog</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a><a href="https://github.com/halcorhq/halcor" rel="noopener">GitHub</a></nav><span class="label">© 2026 Halcor</span></div><div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div></footer>

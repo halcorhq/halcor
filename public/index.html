@@ -387,6 +387,9 @@ h1,h2{font-weight:400;letter-spacing:-.045em}
 #apistat.on:before{background:#1f8a4c}#apistat.off:before{background:#c2410c}
 @media (max-width:620px){.fpsw{display:none!important}.menu .btn{padding:9px 13px;font-size:12px}.menu .btn:not(.line){display:none}.hud{flex-wrap:wrap;gap:10px}}
 </style>
+<script src="/wallet.js" defer></script>
+<style>@media (max-width:620px){.nav .word{display:none}.menu .wb{display:inline-flex!important}}
+.menu .wb.on{background:#e4f3ea!important;color:#1f6b3f!important;border-color:#bfe3cc!important;font-family:"JetBrains Mono",monospace}</style>
 </head>
 <body>
 
@@ -407,6 +410,7 @@ h1,h2{font-weight:400;letter-spacing:-.045em}
       <a href="/insights">Insights</a>
       <a href="#api">API</a>
       <a href="#token">$HALC</a>
+      <a class="btn line wb" href="/holders" data-wallet-btn>Connect wallet</a>
       <a class="btn line" href="/tools">Open app →</a>
       <a class="btn" href="#contact">Book a call</a>
     </nav>

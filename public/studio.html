@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fbf6ec">
 <title>Halcor Holder Studio · compare models, ask your documents</title>
-<meta name="description" content="For $HALC holders: run one prompt on up to three AI models side by side, and ask questions across your own PDF, Word, text and CSV files with checked quotes.">
+<meta name="description" content="For $HALC holders, sign in with your wallet: run one prompt on up to three AI models side by side, and ask questions across your own PDF, Word, text and CSV files with checked quotes.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Halcor">
 <meta property="og:title" content="Halcor Holder Studio · compare models, ask your documents">
-<meta property="og:description" content="For $HALC holders: run one prompt on up to three AI models side by side, and ask questions across your own PDF, Word, text and CSV files with checked quotes.">
+<meta property="og:description" content="For $HALC holders, sign in with your wallet: run one prompt on up to three AI models side by side, and ask questions across your own PDF, Word, text and CSV files with checked quotes.">
 <meta property="og:image" content="https://halcor.tech/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@halcorHQ">
@@ -20,6 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/kv.css">
+<script src="/wallet.js" defer></script>
 <style>
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .tabs button{font:500 14px var(--sans);padding:11px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
@@ -52,7 +53,7 @@ textarea{min-height:120px}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders">Holders</a><a href="/studio" aria-current="page">Studio</a><a href="/status">Status</a></nav></div></header>
+<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders">Holders</a><a href="/studio" aria-current="page">Studio</a><a href="/status">Status</a></nav><a class="wbtn" href="/holders" data-wallet-btn>Connect wallet</a></div></header>
 
 <main class="wrap">
   <div class="page-head">
@@ -61,18 +62,33 @@ textarea{min-height:120px}
     <p>Two tools for wallets holding $HALC: run one prompt on up to three models side by side, and ask questions across your own documents with quotes checked against the files.</p>
   </div>
 
-  <div class="panel">
-    <form class="row" id="f">
-      <label for="key">API key<input id="key" placeholder="kv_live_…" autocomplete="off" spellcheck="false"></label>
-      <button class="btn" type="submit">Open Studio</button>
-    </form>
-    <p class="msg" id="msg" style="margin-top:10px">Uses your Halcor API key. Each model run counts as one request from your daily limit.</p>
+  <div class="panel" id="gate">
+    <span class="label gold">Sign in</span>
+    <p style="margin-top:10px;font-size:16px;color:#4d463c">Connect the wallet that holds your $HALC and sign one free message. No email, no transaction.</p>
+    <div class="row" style="margin-top:16px">
+      <button class="btn" type="button" id="connect" style="font-size:15px;padding:15px 26px">Connect wallet</button>
+      <a class="mini" href="/holders" style="text-decoration:none">Sign in another app</a>
+    </div>
+    <p class="msg" id="msg" style="margin-top:12px"></p>
+    <details style="margin-top:14px"><summary class="label" style="cursor:pointer">Developers: use an API key instead</summary>
+      <form class="row" id="f" style="margin-top:10px">
+        <label for="key">API key<input id="key" placeholder="kv_live_…" autocomplete="off" spellcheck="false"></label>
+        <button class="btn" type="submit">Open Studio</button>
+      </form>
+    </details>
+  </div>
+
+  <div class="panel" id="who" style="display:none;padding:14px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="font-size:14.5px;color:#4d463c">Signed in <b id="whoA" style="font-family:var(--mono);font-weight:500;font-size:13px"></b> · each model run counts as one request</span>
+      <button class="mini" type="button" id="disc">Disconnect</button>
+    </div>
   </div>
 
   <div class="panel lock" id="lock" style="margin-top:14px">
     <span class="label gold">Holders only</span>
-    <p style="margin-top:10px;font-size:16px">This key is not linked to a wallet holding enough $HALC yet. Link one on the Holders page (a free signature, no transaction), then come back.</p>
-    <p style="margin-top:14px"><a class="btn" href="/holders">Go to Holders</a></p>
+    <p style="margin-top:10px;font-size:16px" id="lockT">This wallet does not hold enough $HALC yet. The Studio needs 1,000,000 $HALC or more.</p>
+    <p style="margin-top:14px"><a class="btn" href="/holders">See my wallet</a></p>
   </div>
 
   <div id="app" style="display:none">
@@ -128,16 +144,18 @@ textarea{min-height:120px}
   var $=function(id){return document.getElementById(id);};
   var key='', MAXC=40000, docs=[], selected=[];
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-  try{ $('key').value=localStorage.getItem('kv_key')||''; }catch(e){}
+  var HW=function(){ return window.HalcorWallet; };
   function api(path,opt){ opt=opt||{}; opt.headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'};
     return fetch(path,opt).then(function(r){ return r.json().then(function(d){ if(d&&d.error){ var e=new Error(d.error.message); e.code=d.error.code; throw e; } return d; }); }); }
-  function open(){
-    key=$('key').value.trim();
-    if(!/^kv_live_/.test(key)){ $('msg').className='msg err'; $('msg').textContent='Paste a key that starts with kv_live_.'; return; }
-    $('msg').className='msg'; $('msg').textContent='Checking…';
+  function signedOut(){ key=''; $('gate').style.display='block'; $('who').style.display='none'; $('lock').style.display='none'; $('app').style.display='none'; }
+  function open(k){
+    key=k||'';
+    if(!/^kv_live_/.test(key)){ signedOut(); return; }
+    $('msg').className='msg'; $('msg').textContent='Opening the Studio…';
     api('/api/v1/studio/models').then(function(d){
-      try{ localStorage.setItem('kv_key',key); }catch(e){}
       MAXC=d.docs_max_chars||MAXC; $('msg').textContent='';
+      $('gate').style.display='none'; $('who').style.display='block';
+      var a=HW().address(); $('whoA').textContent=(a&&HW().key()===key)?HW().short(a):'with API key';
       if(!d.holder){ $('lock').style.display='block'; $('app').style.display='none'; return; }
       $('lock').style.display='none'; $('app').style.display='block';
       selected=d.default.slice(0,3);
@@ -148,9 +166,16 @@ textarea{min-height:120px}
         else selected=selected.filter(function(x){return x!==cb.value;});
         cb.parentNode.classList.toggle('on',cb.checked); $('cmsg').textContent=''; }; });
       drawHist(); drawDocs();
-    }).catch(function(e){ $('msg').className='msg err'; $('msg').textContent=e.message||'Could not reach the API.'; });
+    }).catch(function(e){ signedOut(); if(e.code==='invalid_key'||e.code==='inactive_key'){ if(HW().key()===key) HW().disconnect(); $('msg').className='msg'; $('msg').textContent='Please connect again.'; return; } $('msg').className='msg err'; $('msg').textContent=e.message||'Could not reach the API.'; });
   }
-  $('f').addEventListener('submit',function(e){ e.preventDefault(); open(); });
+  $('f').addEventListener('submit',function(e){ e.preventDefault(); var k=$('key').value.trim();
+    if(!/^kv_live_/.test(k)){ $('msg').className='msg err'; $('msg').textContent='Paste a key that starts with kv_live_.'; return; } open(k); });
+  $('connect').onclick=function(){
+    HW().connect(function(t){ $('msg').className='msg'; $('msg').textContent=t; })
+      .then(function(d){ open(d.key); })
+      .catch(function(e){ $('msg').className='msg err'; $('msg').textContent=e.message||'Something went wrong.'; });
+  };
+  $('disc').onclick=function(){ if(HW().key()===key) HW().disconnect(); signedOut(); $('msg').className='msg'; $('msg').textContent='Disconnected on this device.'; };
   document.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick=function(){
     document.querySelectorAll('[data-tab]').forEach(function(x){ x.setAttribute('aria-selected',x===b?'true':'false'); });
     $('cmp').style.display=b.dataset.tab==='cmp'?'block':'none'; $('docs').style.display=b.dataset.tab==='docs'?'block':'none'; }; });
@@ -238,7 +263,8 @@ textarea{min-height:120px}
       $('answer').innerHTML='<p class="ans">'+esc(d.answer)+'</p>'+d.sources.map(function(s){ return '<div class="src"><q>'+esc(s.quote)+'</q><div class="meta"><span class="pill">'+esc(s.doc||'Unknown document')+'</span><span class="pill '+(s.verified?'fast':'bad')+'">'+(s.verified?'✓ Quote found in the document':'Quote not found word for word, check it')+'</span></div></div>'; }).join('');
     }).catch(function(e){ $('qmsg').className='msg err'; $('qmsg').textContent=e.message; });
   });
-  if($('key').value) open();
+  function start(){ if(!window.HalcorWallet) return setTimeout(start,30); if(HW().key()&&HW().address()) open(HW().key()); else signedOut(); }
+  start();
 })();
 </script>
 <footer class="foot"><div class="wrap"><a class="logo" href="/"><img src="/mark.png" alt="" style="width:26px;height:26px"><b style="font-size:12px">HALCOR</b></a><nav><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/holders">$HALC holders</a><a href="/studio">Holder Studio</a><a href="/status">Status</a><a href="/changelog">Changelog</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a><a href="https://github.com/halcorhq/halcor" rel="noopener">GitHub</a></nav><span class="label">© 2026 Halcor</span></div><div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div></footer>
