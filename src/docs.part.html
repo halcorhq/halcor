@@ -33,7 +33,7 @@ td code{font-size:12.5px;color:var(--gold)}
     <p>One endpoint for chat completions across several models, with automatic fallback when a model is busy. Free keys, 50 requests per key per day.</p>
   </div>
   <div class="layout">
-    <nav class="toc" aria-label="On this page"><a href="#start">Quick start</a><a href="#auth">Authentication</a><a href="#chat">Chat</a><a href="#tools">Tools</a><a href="#usage">Usage</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#models">Models</a></nav>
+    <nav class="toc" aria-label="On this page"><a href="#start">Quick start</a><a href="#auth">Authentication</a><a href="#chat">Chat</a><a href="#tools">Tools</a><a href="#usage">Usage</a><a href="#holders">Holder tier</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#models">Models</a></nav>
     <div class="doc">
       <section id="start">
         <h2>Quick <em>start</em></h2>
@@ -130,6 +130,22 @@ console.log(data.output);</pre>
   -H <span class="k">"Authorization: Bearer $HALCOR_KEY"</span></pre>
       </section>
 
+      <section id="holders">
+        <h2><em>Holder tier</em></h2>
+        <p>Keys linked to a wallet holding at least <b>1,000,000 $HALC</b> on Robinhood Chain get <b>500 requests per day</b>. Linking needs a free personal_sign signature, never a transaction. The balance is re-checked at most every 6 hours. The easiest way is the <a href="/holders" class="gold">Holders page</a>.</p>
+        <div class="tw"><table>
+          <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+          <tr><td>GET</td><td><code>/api/v1/holder</code></td><td>Linked wallet, $HALC balance, whether the tier is active, and your daily limit.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/holder/challenge</code></td><td>Returns a one-time message to sign. It works once, for 10 minutes.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/holder/verify</code></td><td>Body <code>{"address","signature"}</code>. Checks the signature and the balance, then links the wallet.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/holder/unlink</code></td><td>Removes the wallet. The key returns to the standard limit.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/studio/models</code></td><td>Models you can compare, and whether this key has the holder tier.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/compare</code></td><td>Holders. Body <code>{"input","models":["groq:…","gemini:…"],"system"?}</code>. Runs one prompt on up to 3 models in parallel; each model counts as one request.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/docs/ask</code></td><td>Holders. Body <code>{"question","docs":[{"name","text"}]}</code>, up to 5 documents and 40,000 characters. Returns the answer with sources, each quote checked against its document.</td></tr>
+        </table></div>
+        <p>One wallet backs one key at a time. Linking it to another key removes it from the first. Holders also get the <a href="/studio" class="gold">Holder Studio</a>.</p>
+      </section>
+
       <section id="errors">
         <h2><em>Errors</em></h2>
         <p>Errors return JSON as <code class="i">{"error":{"code","message"}}</code>.</p>
@@ -137,15 +153,16 @@ console.log(data.output);</pre>
           <tr><th>HTTP</th><th>Code</th><th>What to do</th></tr>
           <tr><td>400</td><td><code>missing_input</code>, <code>bad_messages</code>, <code>bad_input</code>, <code>unknown_tool</code></td><td>Check the body. The message says what is missing.</td></tr>
           <tr><td>401</td><td><code>missing_key</code>, <code>invalid_key</code></td><td>Check the Authorization header and the key.</td></tr>
-          <tr><td>403</td><td><code>pending_approval</code>, <code>inactive_key</code></td><td>The key is not active. Request a new one.</td></tr>
-          <tr><td>429</td><td><code>daily_limit</code></td><td>Limit reached. It resets at 00:00 UTC.</td></tr>
+          <tr><td>403</td><td><code>pending_approval</code>, <code>inactive_key</code>, <code>holder_only</code></td><td>The key is not active. Request a new one.</td></tr>
+          <tr><td>400</td><td><code>challenge_expired</code>, <code>signature_mismatch</code>, <code>bad_address</code></td><td>Holder tier: get a new message and sign it with the same wallet you send.</td></tr>
+          <tr><td>429</td><td><code>daily_limit</code>, <code>holder_limit</code></td><td>Limit reached. It resets at 00:00 UTC.</td></tr>
           <tr><td>502</td><td><code>provider_error</code>, <code>format_error</code></td><td>Every model was busy, or the answer could not be read. Retry after a few seconds. Not counted.</td></tr>
         </table></div>
       </section>
 
       <section id="limits">
         <h2><em>Limits</em></h2>
-        <p>Each key gets <b>50 requests per day</b>, reset at 00:00 UTC. A request that fails on every model is not counted. Each request has a 9-second budget across models.</p>
+        <p>Each key gets <b>50 requests per day</b>, or <b>500</b> with the <a class="gold" href="#holders">holder tier</a>, reset at 00:00 UTC. A request that fails on every model is not counted. Each request has a 9-second budget across models.</p>
         <p>Without a key you can still try the live demos on the home page and the tools at <a class="gold" href="/tools">/tools</a> (20 free runs a day per network).</p>
       </section>
 
