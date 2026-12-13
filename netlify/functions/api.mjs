@@ -614,7 +614,12 @@ async function spend(hash, n) {
 async function studioModels(req) {
   const a = await authKey(req); if (a.error) return a.error;
   const opts = modelOptions();
-  return json({ models: opts, default: opts.slice(0, 3).map((o) => o.id), holder: holderActive(await holderRecord(a.hash)), docs_max_chars: DOCS_MAX_CHARS() });
+  // Default picks skip slow "thinking" models (Gemini 3.x often needs more than 8.5 s) and spread across providers.
+  const fast = opts.filter((o) => !/gemini-3/i.test(o.model)), picks = [];
+  for (let round = 0; picks.length < 3 && round < fast.length; round++)
+    for (const p of [...new Set(fast.map((o) => o.provider))]) { const c = fast.filter((o) => o.provider === p)[round]; if (c && picks.length < 3) picks.push(c); }
+  for (const o of opts) if (picks.length < 3 && !picks.includes(o)) picks.push(o);
+  return json({ models: opts, default: picks.map((o) => o.id), holder: holderActive(await holderRecord(a.hash)), docs_max_chars: DOCS_MAX_CHARS() });
 }
 async function compare(req) {
   const a = await authKey(req); if (a.error) return a.error;
