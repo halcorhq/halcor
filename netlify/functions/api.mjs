@@ -10,6 +10,7 @@
 //   HOLDER_DAILY_LIMIT requests per day for verified holders (default 500)
 //   HOLDER_RPC         Robinhood Chain RPC (default https://rpc.mainnet.chain.robinhood.com)
 //   DOCS_MAX_CHARS     max characters across documents in Ask your docs (default 40000)
+//   WALLET_KEY_SECRET  optional secret used to keep wallet sign-in keys encrypted (falls back to ADMIN_TOKEN, then provider keys)
 //   ADMIN_TOKEN        long secret used on /admin.html to approve or revoke keys
 
 export const config = { path: "/api/*" };
@@ -571,15 +572,18 @@ async function holderVerify(req) {
   await setJSON(`holder-nonce/${a.hash}`, { ...ch, used: true });
   let b;
   try { b = await halcBalance(address); } catch { return fail(503, "chain_unavailable", "Robinhood Chain could not be reached. Try again in a minute."); }
-  // One wallet backs one key. Linking it here removes it from any other key.
+  return json(holderView(await linkWallet(a.hash, address, b)));
+}
+// One wallet backs one key. Linking it here removes it from any other key.
+async function linkWallet(hash, address, b) {
   const prev = await getJSON(`wallet/${address}`);
-  if (prev?.hash && prev.hash !== a.hash) await setJSON(`holder/${prev.hash}`, { unlinked_at: Date.now() });
-  const old = await getJSON(`holder/${a.hash}`);
+  if (prev?.hash && prev.hash !== hash) await setJSON(`holder/${prev.hash}`, { unlinked_at: Date.now() });
+  const old = await getJSON(`holder/${hash}`);
   if (old?.address && old.address !== address) await setJSON(`wallet/${old.address}`, { hash: null });
-  await setJSON(`wallet/${address}`, { hash: a.hash });
+  await setJSON(`wallet/${address}`, { hash });
   const rec = { address, balance_raw: b.raw.toString(), decimals: b.decimals, eligible: meetsMin(b.raw, b.decimals), checked_at: Date.now(), linked_at: Date.now() };
-  await setJSON(`holder/${a.hash}`, rec);
-  return json(holderView(rec));
+  await setJSON(`holder/${hash}`, rec);
+  return rec;
 }
 async function holderUnlink(req) {
   const a = await authKey(req); if (a.error) return a.error;
@@ -589,6 +593,80 @@ async function holderUnlink(req) {
   return json(holderView(null));
 }
 
+
+// ---------- Wallet sign-in: connect + sign once, no email and no pasted key ----------
+// The wallet gets its own API key. It is kept encrypted (AES-GCM) so the same key comes back on every sign-in.
+// The encryption secret is WALLET_KEY_SECRET, else ADMIN_TOKEN, else the provider keys. With none set, each sign-in issues a fresh key.
+const walletMessage = (address, nonce, issued) =>
+  `Sign in to Halcor\n\nWallet: ${address}\nThis is free and does not send a transaction or move any tokens.\n\nNonce: ${nonce}\nIssued: ${issued}`;
+async function vaultKey() {
+  const secret = env("WALLET_KEY_SECRET") || env("ADMIN_TOKEN") || Object.values(PROVIDERS).map((p) => env(p.env) || "").join("");
+  if (!secret || secret.length < 12) return null;
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("halcor-wallet-vault|" + secret));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function seal(text) {
+  const k = await vaultKey(); if (!k) return null;
+  const iv = new Uint8Array(12); crypto.getRandomValues(iv);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(text)));
+  return toHex(iv) + ":" + toHex(ct);
+}
+async function unseal(box) {
+  try {
+    const k = await vaultKey(); if (!k || !box) return null;
+    const [iv, ct] = box.split(":");
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(iv) }, k, fromHex(ct)));
+  } catch { return null; }
+}
+async function walletChallenge(req, ctx) {
+  const body = await readBody(req);
+  const address = String(body?.address || "").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return fail(400, "bad_address", "Send the wallet address as 0x followed by 40 hex characters.");
+  const ipKey = `wallet-ip/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const n = (await getJSON(ipKey))?.count || 0;
+  if (n >= 40) return fail(429, "too_many_sign_ins", "Too many sign-ins from this network today. Try again tomorrow.");
+  await setJSON(ipKey, { count: n + 1 });
+  const b = new Uint8Array(16); crypto.getRandomValues(b);
+  const nonce = toHex(b), issued = new Date().toISOString();
+  await setJSON(`wallet-nonce/${address}`, { nonce, issued, exp: Date.now() + 10 * 60 * 1000 });
+  return json({ message: walletMessage(address, nonce, issued), expires_in_seconds: 600 });
+}
+async function walletLogin(req) {
+  const body = await readBody(req);
+  const address = String(body?.address || "").toLowerCase(), signature = String(body?.signature || "");
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return fail(400, "bad_address", "Send the wallet address as 0x followed by 40 hex characters.");
+  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) return fail(400, "bad_signature", "Send the 65-byte signature from personal_sign (0x + 130 hex characters).");
+  const ch = await getJSON(`wallet-nonce/${address}`);
+  if (!ch || ch.used || Date.now() > ch.exp) return fail(400, "challenge_expired", "Get a new message to sign. Each one works once, for 10 minutes.");
+  let signer;
+  try { signer = recoverPersonal(walletMessage(address, ch.nonce, ch.issued), signature); } catch { signer = null; }
+  if (signer !== address) return fail(400, "signature_mismatch", "That signature was not made by this wallet for this message.");
+  await setJSON(`wallet-nonce/${address}`, { ...ch, used: true });
+  let bal;
+  try { bal = await halcBalance(address); } catch { return fail(503, "chain_unavailable", "Robinhood Chain could not be reached. Try again in a minute."); }
+
+  // Same key back on every sign-in, if it can be unsealed and is still active.
+  const ref = await getJSON(`walletkey/${address}`);
+  let key = null, hash = null;
+  if (ref?.hash) {
+    const rec = await getJSON(`key/${ref.hash}`);
+    if (rec?.status === "revoked") return fail(403, "revoked", "This wallet has been revoked. Contact the Halcor team.");
+    if (rec?.status === "active") {
+      const k = await unseal(ref.sealed);
+      if (k && (await sha256(k)) === ref.hash) { key = k; hash = ref.hash; }
+      else await setJSON(`key/${ref.hash}`, { ...rec, status: "replaced", replaced_at: new Date().toISOString() });
+    }
+  }
+  if (!key) {
+    key = newKey(); hash = await sha256(key);
+    await setJSON(`key/${hash}`, { email: null, wallet: address, status: "active", created_at: new Date().toISOString(), prefix: key.slice(0, 12) });
+    await setJSON(`walletkey/${address}`, { hash, sealed: await seal(key) });
+    const index = (await getJSON("index/wallets")) || [];
+    if (!index.includes(address)) { index.push(address); await setJSON("index/wallets", index); }
+  }
+  const rec = await linkWallet(hash, address, bal);
+  return json({ key, address, holder: holderView(rec) });
+}
 
 // ---------- Holder Studio: compare models, ask your documents (holders only) ----------
 const DOCS_MAX_CHARS = () => Math.max(2000, parseInt(env("DOCS_MAX_CHARS") || "40000", 10) || 40000);
@@ -831,13 +909,21 @@ async function admin(req, action) {
       const used = (await getJSON(`usage/${ref.hash}/${today()}`))?.count || 0;
       rows.push({ email, status: rec.status, prefix: rec.prefix, created_at: rec.created_at, requests_today: used });
     }
+    for (const w of (await getJSON("index/wallets")) || []) {
+      const ref = await getJSON(`walletkey/${w}`);
+      const rec = ref?.hash ? await getJSON(`key/${ref.hash}`) : null;
+      if (!rec) continue;
+      const used = (await getJSON(`usage/${ref.hash}/${today()}`))?.count || 0;
+      rows.push({ email: `wallet ${w}`, wallet: w, status: rec.status, prefix: rec.prefix, created_at: rec.created_at, requests_today: used });
+    }
     rows.sort((x, y) => (y.created_at || "").localeCompare(x.created_at || ""));
     return json({ key_mode: keyMode(), daily_limit: dailyLimit(), providers: configured(), keys: rows });
   }
   if ((action === "approve" || action === "revoke") && req.method === "POST") {
     const body = await readBody(req);
     const email = (body?.email || "").trim().toLowerCase();
-    const ref = await getJSON(`email/${email}`);
+    const w = (body?.wallet || (email.startsWith("wallet ") ? email.slice(7) : "")).trim().toLowerCase();
+    const ref = w ? await getJSON(`walletkey/${w}`) : await getJSON(`email/${email}`);
     if (!ref?.hash) return fail(404, "not_found", "No key for that email.");
     const rec = await getJSON(`key/${ref.hash}`);
     if (!rec) return fail(404, "not_found", "No key for that email.");
@@ -859,6 +945,8 @@ export default async (req, ctx) => {
     if (path === "/api/v1/usage" && req.method === "GET") return await usage(req);
     if (path === "/api/demo" && req.method === "POST") return await demo(req, ctx);
     if (path === "/api/v1/usage/history" && req.method === "GET") return await usageHistory(req);
+    if (path === "/api/v1/wallet/challenge" && req.method === "POST") return await walletChallenge(req, ctx);
+    if (path === "/api/v1/wallet/login" && req.method === "POST") return await walletLogin(req);
     if (path === "/api/v1/holder" && req.method === "GET") return await holderStatus(req);
     if (path === "/api/v1/holder/challenge" && req.method === "POST") return await holderChallenge(req);
     if (path === "/api/v1/holder/verify" && req.method === "POST") return await holderVerify(req);
