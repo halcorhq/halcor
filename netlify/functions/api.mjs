@@ -6,6 +6,10 @@
 //   DEFAULT_PROVIDER   gemini | groq | openai | anthropic              (optional)
 //   KEY_MODE           auto | approval   (auto = keys work at once; approval = you activate them)
 //   DAILY_LIMIT        requests per key per day (default 50)
+//   HOLDER_MIN         $HALC needed for the holder tier (default 1000000)
+//   HOLDER_DAILY_LIMIT requests per day for verified holders (default 500)
+//   HOLDER_RPC         Robinhood Chain RPC (default https://rpc.mainnet.chain.robinhood.com)
+//   DOCS_MAX_CHARS     max characters across documents in Ask your docs (default 40000)
 //   ADMIN_TOKEN        long secret used on /admin.html to approve or revoke keys
 
 export const config = { path: "/api/*" };
@@ -327,11 +331,12 @@ async function toolKey(req, name) {
   if (a.error) return a.error;
   const uKey = `usage/${a.hash}/${today()}`;
   const used = (await getJSON(uKey))?.count || 0;
-  if (used >= dailyLimit()) return fail(429, "daily_limit", `Daily limit of ${dailyLimit()} requests reached. It resets at 00:00 UTC.`);
+  const limit = await limitFor(a.hash);
+  if (used >= limit) return fail(429, "daily_limit", `Daily limit of ${limit} requests reached. It resets at 00:00 UTC.`);
   await setJSON(uKey, { count: used + 1 });
   const r = await runTool(name, await readBody(req));
   if (r.status !== 200) { await setJSON(uKey, { count: used }); return json(r.data, r.status); }
-  return json({ ...r.data, usage: { requests_today: used + 1, daily_limit: dailyLimit() } });
+  return json({ ...r.data, usage: { requests_today: used + 1, daily_limit: limit } });
 }
 
 // ---------- Shared build plans (from /scope) ----------
@@ -369,7 +374,8 @@ async function usageHistory(req) {
     const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
     out.push({ date: d, requests: (await getJSON(`usage/${a.hash}/${d}`))?.count || 0 });
   }
-  return json({ email: a.rec.email, status: a.rec.status, prefix: a.rec.prefix, created_at: a.rec.created_at, daily_limit: dailyLimit(), today: out[out.length - 1].requests, history: out });
+  const limit = await limitFor(a.hash);
+  return json({ email: a.rec.email, status: a.rec.status, prefix: a.rec.prefix, created_at: a.rec.created_at, daily_limit: limit, holder: limit > dailyLimit(), today: out[out.length - 1].requests, history: out });
 }
 
 // ---------- Status (cached 5 minutes so it costs almost nothing) ----------
@@ -394,9 +400,281 @@ async function status() {
   return json(data);
 }
 
+// ---------- EVM helpers (no dependencies): keccak-256, secp256k1 recovery, JSON-RPC ----------
+const KECCAK_RC = [
+  0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n, 0x000000000000808bn, 0x0000000080000001n,
+  0x8000000080008081n, 0x8000000000008009n, 0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+  0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n, 0x8000000000008002n, 0x8000000000000080n,
+  0x000000000000800an, 0x800000008000000an, 0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n,
+];
+const KECCAK_ROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+const M64 = (1n << 64n) - 1n;
+const rotl64 = (x, n) => (n === 0 ? x : ((x << BigInt(n)) | (x >> BigInt(64 - n))) & M64);
+function keccakF(s) {
+  for (let round = 0; round < 24; round++) {
+    const c = [];
+    for (let x = 0; x < 5; x++) c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
+    for (let x = 0; x < 5; x++) {
+      const d = c[(x + 4) % 5] ^ rotl64(c[(x + 1) % 5], 1);
+      for (let y = 0; y < 25; y += 5) s[x + y] ^= d;
+    }
+    const b = new Array(25);
+    for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) b[y + 5 * ((2 * x + 3 * y) % 5)] = rotl64(s[x + 5 * y], KECCAK_ROT[x + 5 * y]);
+    for (let x = 0; x < 5; x++) for (let y = 0; y < 25; y += 5) s[x + y] = b[x + y] ^ (~b[((x + 1) % 5) + y] & M64 & b[((x + 2) % 5) + y]);
+    s[0] ^= KECCAK_RC[round];
+  }
+}
+function keccak256(bytes) {
+  const rate = 136, s = new Array(25).fill(0n);
+  const p = new Uint8Array(Math.ceil((bytes.length + 1) / rate) * rate);
+  p.set(bytes); p[bytes.length] ^= 0x01; p[p.length - 1] ^= 0x80;
+  for (let off = 0; off < p.length; off += rate) {
+    for (let i = 0; i < rate / 8; i++) {
+      let lane = 0n;
+      for (let k = 7; k >= 0; k--) lane = (lane << 8n) | BigInt(p[off + i * 8 + k]);
+      s[i] ^= lane;
+    }
+    keccakF(s);
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 8; k++) out[i * 8 + k] = Number((s[i] >> BigInt(8 * k)) & 0xffn);
+  return out;
+}
+const toHex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+const fromHex = (h) => { h = h.replace(/^0x/, ""); if (h.length % 2 || /[^0-9a-f]/i.test(h)) throw new Error("bad hex"); return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); };
+const bigFrom = (b) => BigInt("0x" + (toHex(b) || "0"));
+const big32 = (n) => fromHex(n.toString(16).padStart(64, "0"));
+
+const SECP = {
+  p: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn,
+  n: 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
+  G: [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n],
+};
+const mod = (a, m) => ((a % m) + m) % m;
+function inv(a, m) { let [x, y, u, v] = [mod(a, m), m, 1n, 0n]; while (x) { const q = y / x; [x, y] = [y - q * x, x]; [u, v] = [v - q * u, u]; } if (y !== 1n) throw new Error("no inverse"); return mod(v, m); }
+function powmod(b, e, m) { let r = 1n; b = mod(b, m); while (e > 0n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; e >>= 1n; } return r; }
+// Jacobian point maths on y^2 = x^3 + 7.
+function jDouble([X, Y, Z]) {
+  const p = SECP.p; if (Y === 0n) return [0n, 1n, 0n];
+  const S = mod(4n * X * Y * Y, p), M = mod(3n * X * X, p), X3 = mod(M * M - 2n * S, p);
+  return [X3, mod(M * (S - X3) - 8n * Y ** 4n, p), mod(2n * Y * Z, p)];
+}
+function jAdd(P, Q) {
+  const p = SECP.p; if (P[2] === 0n) return Q; if (Q[2] === 0n) return P;
+  const Z1Z1 = mod(P[2] * P[2], p), Z2Z2 = mod(Q[2] * Q[2], p);
+  const U1 = mod(P[0] * Z2Z2, p), U2 = mod(Q[0] * Z1Z1, p), S1 = mod(P[1] * Q[2] * Z2Z2, p), S2 = mod(Q[1] * P[2] * Z1Z1, p);
+  if (U1 === U2) return S1 === S2 ? jDouble(P) : [0n, 1n, 0n];
+  const H = mod(U2 - U1, p), R = mod(S2 - S1, p), H2 = mod(H * H, p), H3 = mod(H * H2, p), U1H2 = mod(U1 * H2, p);
+  const X3 = mod(R * R - H3 - 2n * U1H2, p);
+  return [X3, mod(R * (U1H2 - X3) - S1 * H3, p), mod(H * P[2] * Q[2], p)];
+}
+function jMul(pt, k) { let R = [0n, 1n, 0n], A = [pt[0], pt[1], 1n]; while (k > 0n) { if (k & 1n) R = jAdd(R, A); A = jDouble(A); k >>= 1n; } return R; }
+function toAffine([X, Y, Z]) { if (Z === 0n) return null; const p = SECP.p, zi = inv(Z, p), z2 = mod(zi * zi, p); return [mod(X * z2, p), mod(Y * z2 * zi, p)]; }
+const pubToAddress = ([x, y]) => "0x" + toHex(keccak256(new Uint8Array([...big32(x), ...big32(y)]))).slice(24);
+const personalHash = (msg) => { const m = new TextEncoder().encode(msg); return keccak256(new Uint8Array([...new TextEncoder().encode("\x19Ethereum Signed Message:\n" + m.length), ...m])); };
+// Returns the lowercase 0x address that signed `msg` with EIP-191 personal_sign, or throws.
+function recoverPersonal(msg, sigHex) {
+  const sig = fromHex(sigHex);
+  if (sig.length !== 65) throw new Error("signature must be 65 bytes");
+  const r = bigFrom(sig.slice(0, 32)), s = bigFrom(sig.slice(32, 64));
+  let v = sig[64]; if (v >= 27) v -= 27;
+  if (v !== 0 && v !== 1) throw new Error("bad v");
+  const { p, n, G } = SECP;
+  if (r <= 0n || r >= n || s <= 0n || s >= n) throw new Error("bad r/s");
+  const y2 = mod(r ** 3n + 7n, p); let y = powmod(y2, (p + 1n) / 4n, p);
+  if (mod(y * y, p) !== y2) throw new Error("bad r");
+  if (Number(y & 1n) !== v) y = p - y;
+  const e = mod(bigFrom(personalHash(msg)), n), ri = inv(r, n);
+  const Q = toAffine(jAdd(jMul([r, y], mod(s * ri, n)), jMul(G, mod(-e * ri, n))));
+  if (!Q) throw new Error("bad signature");
+  return pubToAddress(Q);
+}
+
+// ---------- $HALC holder tier ----------
+// A key owner proves they control a wallet (free personal_sign, no transaction). If that wallet holds
+// at least HOLDER_MIN $HALC on Robinhood Chain, the key gets HOLDER_DAILY_LIMIT requests a day.
+const HALC_TOKEN = () => (env("HALC_TOKEN") || "0x821582a216ecc20d4caec7caa04bf759ee2cf3c4").toLowerCase();
+const HOLDER_RPC = () => env("HOLDER_RPC") || "https://rpc.mainnet.chain.robinhood.com";
+const HOLDER_MIN = () => Math.max(0, Number(env("HOLDER_MIN") || "1000000") || 0);
+const holderLimit = () => Math.max(1, parseInt(env("HOLDER_DAILY_LIMIT") || "500", 10) || 500);
+const HOLDER_RECHECK_MS = 6 * 3600 * 1000;   // balance re-checked at most every 6 hours
+const HOLDER_GRACE_MS = 24 * 3600 * 1000;    // if the chain can't be reached, a passed check counts for 24 hours
+let _halcDecimals = null;
+async function rpcCall(data) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(HOLDER_RPC(), { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: HALC_TOKEN(), data }, "latest"] }) });
+    const j = await r.json();
+    if (!j || typeof j.result !== "string" || j.error) throw new Error(j?.error?.message || "rpc error");
+    return j.result === "0x" ? 0n : BigInt(j.result);
+  } finally { clearTimeout(t); }
+}
+async function halcBalance(address) {
+  if (_halcDecimals === null) _halcDecimals = Number(await rpcCall("0x313ce567"));
+  const raw = await rpcCall("0x70a08231" + address.slice(2).toLowerCase().padStart(64, "0"));
+  return { raw, decimals: _halcDecimals };
+}
+const tokensOf = (raw, dec) => { const base = 10n ** BigInt(dec); return Number(raw / base) + Number(raw % base) / Number(base); };
+const meetsMin = (raw, dec) => raw >= BigInt(Math.round(HOLDER_MIN())) * 10n ** BigInt(dec);
+async function holderRecord(hash, refresh = true) {
+  const rec = await getJSON(`holder/${hash}`);
+  if (!rec || !rec.address) return null;
+  if (refresh && Date.now() - (rec.checked_at || 0) > HOLDER_RECHECK_MS) {
+    try {
+      const b = await halcBalance(rec.address);
+      Object.assign(rec, { balance_raw: b.raw.toString(), decimals: b.decimals, eligible: meetsMin(b.raw, b.decimals), checked_at: Date.now() });
+      await setJSON(`holder/${hash}`, rec);
+    } catch { /* chain unreachable: keep the last result inside the grace window */ }
+  }
+  return rec;
+}
+const holderActive = (rec) => !!(rec && rec.eligible && Date.now() - (rec.checked_at || 0) < HOLDER_GRACE_MS);
+async function limitFor(hash) { return holderActive(await holderRecord(hash)) ? Math.max(dailyLimit(), holderLimit()) : dailyLimit(); }
+function holderView(rec) {
+  const base = { token: HALC_TOKEN(), chain: "Robinhood Chain (4663)", min_tokens: HOLDER_MIN(), holder_daily_limit: holderLimit(), standard_daily_limit: dailyLimit() };
+  if (!rec) return { ...base, linked: false, active: false, daily_limit: dailyLimit() };
+  const tokens = tokensOf(BigInt(rec.balance_raw || "0"), rec.decimals || 18);
+  const active = holderActive(rec);
+  return { ...base, linked: true, address: rec.address, balance: tokens, eligible: !!rec.eligible, active, checked_at: new Date(rec.checked_at).toISOString(), daily_limit: active ? Math.max(dailyLimit(), holderLimit()) : dailyLimit() };
+}
+const holderMessage = (prefix, nonce, issued) =>
+  `Halcor holder check\n\nSign to link this wallet to your Halcor API key ${prefix}.\nThis is free and does not send a transaction or move any tokens.\n\nNonce: ${nonce}\nIssued: ${issued}`;
+async function holderOps(hash) {
+  const k = `holderops/${hash}/${today()}`; const n = (await getJSON(k))?.count || 0;
+  if (n >= 20) return false; await setJSON(k, { count: n + 1 }); return true;
+}
+async function holderStatus(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  return json(holderView(await holderRecord(a.hash)));
+}
+async function holderChallenge(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  if (!(await holderOps(a.hash))) return fail(429, "holder_limit", "Too many wallet checks today. Try again tomorrow.");
+  const b = new Uint8Array(16); crypto.getRandomValues(b);
+  const nonce = toHex(b), issued = new Date().toISOString();
+  const prefix = a.rec.prefix || "kv_live_…";
+  await setJSON(`holder-nonce/${a.hash}`, { nonce, issued, prefix, exp: Date.now() + 10 * 60 * 1000 });
+  return json({ message: holderMessage(prefix, nonce, issued), expires_in_seconds: 600 });
+}
+async function holderVerify(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const body = await readBody(req);
+  const address = String(body?.address || "").toLowerCase(), signature = String(body?.signature || "");
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return fail(400, "bad_address", "Send the wallet address as 0x followed by 40 hex characters.");
+  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) return fail(400, "bad_signature", "Send the 65-byte signature from personal_sign (0x + 130 hex characters).");
+  const ch = await getJSON(`holder-nonce/${a.hash}`);
+  if (!ch || ch.used || Date.now() > ch.exp) return fail(400, "challenge_expired", "Get a new message to sign. Each one works once, for 10 minutes.");
+  let signer;
+  try { signer = recoverPersonal(holderMessage(ch.prefix, ch.nonce, ch.issued), signature); } catch { signer = null; }
+  if (signer !== address) return fail(400, "signature_mismatch", "That signature was not made by this wallet for this message.");
+  await setJSON(`holder-nonce/${a.hash}`, { ...ch, used: true });
+  let b;
+  try { b = await halcBalance(address); } catch { return fail(503, "chain_unavailable", "Robinhood Chain could not be reached. Try again in a minute."); }
+  // One wallet backs one key. Linking it here removes it from any other key.
+  const prev = await getJSON(`wallet/${address}`);
+  if (prev?.hash && prev.hash !== a.hash) await setJSON(`holder/${prev.hash}`, { unlinked_at: Date.now() });
+  const old = await getJSON(`holder/${a.hash}`);
+  if (old?.address && old.address !== address) await setJSON(`wallet/${old.address}`, { hash: null });
+  await setJSON(`wallet/${address}`, { hash: a.hash });
+  const rec = { address, balance_raw: b.raw.toString(), decimals: b.decimals, eligible: meetsMin(b.raw, b.decimals), checked_at: Date.now(), linked_at: Date.now() };
+  await setJSON(`holder/${a.hash}`, rec);
+  return json(holderView(rec));
+}
+async function holderUnlink(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const rec = await getJSON(`holder/${a.hash}`);
+  if (rec?.address) await setJSON(`wallet/${rec.address}`, { hash: null });
+  await setJSON(`holder/${a.hash}`, { unlinked_at: Date.now() });
+  return json(holderView(null));
+}
+
+
+// ---------- Holder Studio: compare models, ask your documents (holders only) ----------
+const DOCS_MAX_CHARS = () => Math.max(2000, parseInt(env("DOCS_MAX_CHARS") || "40000", 10) || 40000);
+function modelOptions() {
+  // Main model of every provider first, then their backups, so the default three span providers.
+  const out = [], add = (p, m) => { if (!out.some((o) => o.id === `${p}:${m}`)) out.push({ id: `${p}:${m}`, provider: p, model: m }); };
+  for (const p of configured()) add(p, modelFor(p));
+  for (const p of configured()) for (const m of fallbackModels(p)) add(p, m);
+  return out;
+}
+async function requireHolder(a) {
+  if (holderActive(await holderRecord(a.hash))) return null;
+  return fail(403, "holder_only", "This is a $HALC holder feature. Link a wallet holding enough $HALC at halcor.tech/holders.");
+}
+async function spend(hash, n) {
+  const uKey = `usage/${hash}/${today()}`;
+  const used = (await getJSON(uKey))?.count || 0;
+  const limit = await limitFor(hash);
+  if (used + n > limit) return { error: fail(429, "daily_limit", `This needs ${n} request${n > 1 ? "s" : ""} and you have ${Math.max(0, limit - used)} left today. It resets at 00:00 UTC.`) };
+  await setJSON(uKey, { count: used + n });
+  return { uKey, used, limit, refund: async (k) => { const now = (await getJSON(uKey))?.count || 0; await setJSON(uKey, { count: Math.max(0, now - k) }); } };
+}
+async function studioModels(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const opts = modelOptions();
+  return json({ models: opts, default: opts.slice(0, 3).map((o) => o.id), holder: holderActive(await holderRecord(a.hash)), docs_max_chars: DOCS_MAX_CHARS() });
+}
+async function compare(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const deny = await requireHolder(a); if (deny) return deny;
+  const body = await readBody(req);
+  const input = str(body?.input, 8000) || "";
+  if (input.length < 2) return fail(400, "missing_input", "Type a prompt to compare.");
+  const system = str(body?.system, 4000) || "You are a concise and accurate AI assistant.";
+  const opts = modelOptions();
+  const ids = [...new Set((Array.isArray(body?.models) ? body.models : opts.slice(0, 3).map((o) => o.id)).map(String))].slice(0, 3);
+  const picked = ids.map((id) => opts.find((o) => o.id === id)).filter(Boolean);
+  if (!picked.length) return fail(400, "unknown_model", `Pick up to 3 of: ${opts.map((o) => o.id).join(", ")}.`);
+  const maxTokens = Math.min(Math.max(parseInt(body?.max_tokens, 10) || 600, 16), 1200);
+  const temperature = typeof body?.temperature === "number" ? Math.min(Math.max(body.temperature, 0), 1) : 0.4;
+  const s = await spend(a.hash, picked.length); if (s.error) return s.error;
+  const results = await Promise.all(picked.map(async (o) => {
+    const t0 = Date.now();
+    try {
+      const out = await callProvider(o.provider, o.model, { system, messages: [{ role: "user", content: input }], maxTokens, temperature, signal: AbortSignal.timeout(8500) });
+      return { id: o.id, provider: o.provider, model: o.model, ok: true, output: out.text, latency_ms: Date.now() - t0, tokens: out.tokens || {} };
+    } catch (e) {
+      const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+      return { id: o.id, provider: o.provider, model: o.model, ok: false, error: timedOut ? "Took longer than 8.5 seconds." : `Busy or unavailable (${e?.status || 500}).`, latency_ms: Date.now() - t0 };
+    }
+  }));
+  const failed = results.filter((r) => !r.ok).length;
+  if (failed) await s.refund(failed);
+  return json({ results, usage: { requests_used: picked.length - failed, daily_limit: s.limit } });
+}
+async function docsAsk(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const deny = await requireHolder(a); if (deny) return deny;
+  const body = await readBody(req);
+  const question = str(body?.question, 600) || "";
+  const docs = (Array.isArray(body?.docs) ? body.docs : []).slice(0, 5)
+    .map((d, i) => ({ name: str(d?.name, 120) || `Document ${i + 1}`, text: typeof d?.text === "string" ? d.text.replace(/\u0000/g, "").trim() : "" }))
+    .filter((d) => d.text.length >= 20);
+  if (!docs.length) return fail(400, "missing_docs", "Add at least one document with some text in it.");
+  if (question.length < 3) return fail(400, "missing_input", "Type a question about your documents.");
+  const total = docs.reduce((n, d) => n + d.text.length, 0);
+  if (total > DOCS_MAX_CHARS()) return fail(413, "too_long", `Your documents have ${total.toLocaleString("en-US")} characters. The limit is ${DOCS_MAX_CHARS().toLocaleString("en-US")}. Remove a document or ask about a shorter part.`);
+  const s = await spend(a.hash, 1); if (s.error) return s.error;
+  const system = "You answer questions using ONLY the numbered DOCUMENTS the user gives you. Never use outside knowledge and never guess. Return ONLY JSON: {\"found\": true|false, \"answer\": \"<clear answer, 1-5 sentences, in the language of the question>\", \"sources\": [{\"doc\": <document number>, \"quote\": \"<exact sentence or phrase copied character-for-character from that document>\"}]}. Give 1-4 sources that support the answer. If the DOCUMENTS do not contain the answer, return {\"found\": false, \"answer\": \"The documents do not say.\", \"sources\": []}.";
+  const input = docs.map((d, i) => `DOCUMENT ${i + 1}: ${d.name}\n${d.text}`).join("\n\n---\n\n") + `\n\nQUESTION: ${question}`;
+  const r = await runModels({ system, messages: [{ role: "user", content: input }], maxTokens: 900, temperature: 0 });
+  if (r.error) { await s.refund(1); return r.error; }
+  if (r.failed) { await s.refund(1); return fail(502, "provider_error", "The models are busy right now. Try again in a few seconds."); }
+  const out = parseJSONOut(r.text);
+  if (!out) { await s.refund(1); return fail(502, "format_error", "The model returned an unreadable answer. Please try again."); }
+  const found = out.found !== false && !!str(out.answer);
+  const sources = found ? (Array.isArray(out.sources) ? out.sources : []).slice(0, 4).map((x) => {
+    const n = parseInt(x?.doc, 10); const d = docs[n - 1]; const quote = str(x?.quote, 600) || "";
+    return { doc: d ? d.name : null, doc_number: d ? n : null, quote, verified: !!d && quote.length >= 4 && norm(d.text).includes(norm(quote)) };
+  }).filter((x) => x.quote) : [];
+  return json({ found, answer: str(out.answer, 2500) || "The documents do not say.", sources, documents: docs.map((d) => ({ name: d.name, chars: d.text.length })), provider: r.provider, model: r.model, latency_ms: r.latency_ms, usage: { requests_used: 1, daily_limit: s.limit } });
+}
+
 // ---------- routes ----------
 async function health() {
-  return json({ ok: true, service: "Halcor API", version: "v1", providers: configured(), via_netlify_gateway: configured().filter(viaGateway), key_mode: keyMode(), daily_limit: dailyLimit() });
+  return json({ ok: true, service: "Halcor API", version: "v1", providers: configured(), via_netlify_gateway: configured().filter(viaGateway), key_mode: keyMode(), daily_limit: dailyLimit(), holder_tier: { token: HALC_TOKEN(), min_tokens: HOLDER_MIN(), daily_limit: holderLimit() } });
 }
 
 async function createKey(req, ctx) {
@@ -454,7 +732,8 @@ async function usage(req) {
   const a = await authKey(req);
   if (a.error) return a.error;
   const used = (await getJSON(`usage/${a.hash}/${today()}`))?.count || 0;
-  return json({ email: a.rec.email, status: a.rec.status, date: today(), requests_today: used, daily_limit: dailyLimit() });
+  const limit = await limitFor(a.hash);
+  return json({ email: a.rec.email, status: a.rec.status, date: today(), requests_today: used, daily_limit: limit, holder: limit > dailyLimit() });
 }
 
 async function chat(req) {
@@ -491,7 +770,8 @@ async function chat(req) {
   // Daily limit per key (counted before the call so bursts can't overshoot).
   const uKey = `usage/${a.hash}/${today()}`;
   const used = (await getJSON(uKey))?.count || 0;
-  if (used >= dailyLimit()) return fail(429, "daily_limit", `Daily limit of ${dailyLimit()} requests reached. It resets at 00:00 UTC.`);
+  const limit = await limitFor(a.hash);
+  if (used >= limit) return fail(429, "daily_limit", `Daily limit of ${limit} requests reached. It resets at 00:00 UTC.`);
   await setJSON(uKey, { count: used + 1 });
 
   const started = Date.now();
@@ -517,7 +797,7 @@ async function chat(req) {
           output: out.text,
           tokens: out.tokens,
           latency_ms: Date.now() - started,
-          usage: { requests_today: used + 1, daily_limit: dailyLimit() },
+          usage: { requests_today: used + 1, daily_limit: limit },
         });
       } catch (e) {
         const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
@@ -574,6 +854,13 @@ export default async (req, ctx) => {
     if (path === "/api/v1/usage" && req.method === "GET") return await usage(req);
     if (path === "/api/demo" && req.method === "POST") return await demo(req, ctx);
     if (path === "/api/v1/usage/history" && req.method === "GET") return await usageHistory(req);
+    if (path === "/api/v1/holder" && req.method === "GET") return await holderStatus(req);
+    if (path === "/api/v1/holder/challenge" && req.method === "POST") return await holderChallenge(req);
+    if (path === "/api/v1/holder/verify" && req.method === "POST") return await holderVerify(req);
+    if (path === "/api/v1/holder/unlink" && req.method === "POST") return await holderUnlink(req);
+    if (path === "/api/v1/studio/models" && req.method === "GET") return await studioModels(req);
+    if (path === "/api/v1/compare" && req.method === "POST") return await compare(req);
+    if (path === "/api/v1/docs/ask" && req.method === "POST") return await docsAsk(req);
     if (path === "/api/status" && req.method === "GET") return await status();
     if (path === "/api/tool" && req.method === "POST") return await toolFree(req, ctx);
     if (path.startsWith("/api/v1/tools/") && req.method === "POST") return await toolKey(req, path.slice("/api/v1/tools/".length));
