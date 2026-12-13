@@ -132,9 +132,11 @@ console.log(data.output);</pre>
 
       <section id="holders">
         <h2><em>Holder tier</em></h2>
-        <p>Keys linked to a wallet holding at least <b>1,000,000 $HALC</b> on Robinhood Chain get <b>500 requests per day</b>. Linking needs a free personal_sign signature, never a transaction. The balance is re-checked at most every 6 hours. The easiest way is the <a href="/holders" class="gold">Holders page</a>.</p>
+        <p>Keys linked to a wallet holding at least <b>1,000,000 $HALC</b> on Robinhood Chain get <b>500 requests per day</b>. Signing in needs a free personal_sign signature, never a transaction. The balance is re-checked at most every 6 hours. The easiest way is <b>Connect wallet</b> on the <a href="/holders" class="gold">Holders page</a>: no email needed, and the wallet gets its own API key, the same one on every sign-in.</p>
         <div class="tw"><table>
           <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+          <tr><td>POST</td><td><code>/api/v1/wallet/challenge</code></td><td>No key needed. Body <code>{"address"}</code>. Returns a one-time "Sign in to Halcor" message. It works once, for 10 minutes.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/wallet/login</code></td><td>Body <code>{"address","signature"}</code>. Checks the signature and the balance, then returns <code>{"key","address","holder"}</code>: the API key for this wallet and its holder status.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/holder</code></td><td>Linked wallet, $HALC balance, whether the tier is active, and your daily limit.</td></tr>
           <tr><td>POST</td><td><code>/api/v1/holder/challenge</code></td><td>Returns a one-time message to sign. It works once, for 10 minutes.</td></tr>
           <tr><td>POST</td><td><code>/api/v1/holder/verify</code></td><td>Body <code>{"address","signature"}</code>. Checks the signature and the balance, then links the wallet.</td></tr>
@@ -154,8 +156,8 @@ console.log(data.output);</pre>
           <tr><td>400</td><td><code>missing_input</code>, <code>bad_messages</code>, <code>bad_input</code>, <code>unknown_tool</code></td><td>Check the body. The message says what is missing.</td></tr>
           <tr><td>401</td><td><code>missing_key</code>, <code>invalid_key</code></td><td>Check the Authorization header and the key.</td></tr>
           <tr><td>403</td><td><code>pending_approval</code>, <code>inactive_key</code>, <code>holder_only</code></td><td>The key is not active. Request a new one.</td></tr>
-          <tr><td>400</td><td><code>challenge_expired</code>, <code>signature_mismatch</code>, <code>bad_address</code></td><td>Holder tier: get a new message and sign it with the same wallet you send.</td></tr>
-          <tr><td>429</td><td><code>daily_limit</code>, <code>holder_limit</code></td><td>Limit reached. It resets at 00:00 UTC.</td></tr>
+          <tr><td>400</td><td><code>challenge_expired</code>, <code>signature_mismatch</code>, <code>bad_address</code>, <code>bad_signature</code></td><td>Wallet sign-in: get a new message and sign it with the same wallet you send.</td></tr>
+          <tr><td>429</td><td><code>daily_limit</code>, <code>holder_limit</code>, <code>too_many_sign_ins</code></td><td>Limit reached. It resets at 00:00 UTC.</td></tr>
           <tr><td>502</td><td><code>provider_error</code>, <code>format_error</code></td><td>Every model was busy, or the answer could not be read. Retry after a few seconds. Not counted.</td></tr>
         </table></div>
       </section>
