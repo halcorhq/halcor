@@ -1,11 +1,14 @@
 # Halcor
 
+[![Listed on Agraris](https://agraris.xyz/badge.svg)](https://agraris.xyz/)
+
 Halcor is an AI engineering studio. This repository is the source for **[halcor.tech](https://halcor.tech)**: the website, the public Halcor API and the free tools built on it.
 
 - Website: https://halcor.tech
 - API docs: https://halcor.tech/docs
 - Changelog: https://halcor.tech/changelog (RSS: https://halcor.tech/changelog.xml)
 - X: [@halcorHQ](https://x.com/halcorHQ)
+- $HALC on Pons V2 (Robinhood Chain): `0x821582a216ecc20d4caec7caa04bf759ee2cf3c4`
 
 ## What's in it
 
