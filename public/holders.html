@@ -55,7 +55,7 @@ textarea{min-height:150px;font-family:var(--mono);font-size:12.5px}
 
   <div class="panel" id="signin" style="margin-top:4px">
     <span class="label gold">Sign in</span>
-    <p style="margin-top:10px;font-size:16px;color:#4d463c">Works in your wallet app's browser: Bitget Wallet, MetaMask, Rabby, Coinbase Wallet and others.</p>
+    <p style="margin-top:10px;font-size:16px;color:#4d463c">Bitget, Binance, OKX, MetaMask, Trust, Coinbase and other EVM wallets. On a phone, the wallet app opens halcor.tech in its own browser.</p>
     <div class="row" style="margin-top:16px">
       <button class="btn big" type="button" id="connect">Connect wallet</button>
       <button class="mini" type="button" id="showManual">Sign in another app</button>
@@ -81,7 +81,7 @@ textarea{min-height:150px;font-family:var(--mono);font-size:12.5px}
     <p class="msg" id="smsg" style="margin-top:10px"></p>
   </div>
 
-  <div class="panel" id="manual" style="margin-top:14px">
+  <div class="panel" id="manual" style="margin-top:14px;scroll-margin-top:90px">
     <span class="label gold">Sign in another app</span>
     <p style="margin-top:10px;color:#4d463c">For wallets without a built-in browser. Paste your wallet address, copy the message, sign it with "Sign message" in your wallet, then paste the signature. Each message works once, for 10 minutes.</p>
     <div class="row" style="margin-top:12px">
@@ -156,10 +156,8 @@ textarea{min-height:150px;font-family:var(--mono);font-size:12.5px}
     }).catch(function(e){ say($('smsg'),e.message||'Could not reach the API.',true); });
   }
   function done(d){ show(d.holder); say($('smsg'), d.holder.active?'Signed in. Your Holder Studio is open.':'Signed in.'); }
-  $('connect').onclick=function(){
-    HW().connect(function(t){ say($('wmsg'),t); }).then(function(d){ say($('wmsg'),''); done(d); })
-      .catch(function(e){ say($('wmsg'),e.message||'Something went wrong.',true); });
-  };
+  $('connect').onclick=function(){ say($('wmsg'),''); HW().connect().catch(function(){}); };
+  document.addEventListener('halcor:wallet',function(e){ if(e.detail){ say($('wmsg'),''); done(e.detail); } });
   $('showManual').onclick=function(){ $('manual').style.display='block'; $('manual').scrollIntoView({behavior:'smooth'}); };
   $('getMsg').onclick=function(){
     var a=$('mAddr').value.trim();
@@ -178,7 +176,7 @@ textarea{min-height:150px;font-family:var(--mono);font-size:12.5px}
   $('showKey').onclick=function(){ var open=$('keybox').style.display==='block'; $('keybox').style.display=open?'none':'block'; $('kv').textContent=HW().key(); $('showKey').textContent=open?'Show my API key':'Hide API key'; };
   $('copyKey').onclick=function(){ (navigator.clipboard?navigator.clipboard.writeText(HW().key()):Promise.reject()).then(function(){ $('copyKey').textContent='Copied'; setTimeout(function(){ $('copyKey').textContent='Copy'; },1500); }).catch(function(){}); };
   $('disc').onclick=function(){ HW().disconnect(); $('keybox').style.display='none'; $('showKey').textContent='Show my API key'; show(null); say($('wmsg'),'Disconnected on this device.'); };
-  function start(){ if(!window.HalcorWallet) return setTimeout(start,30); status(); }
+  function start(){ if(!window.HalcorWallet) return setTimeout(start,30); status(); if(location.hash==='#manual'&&!HW().address()){ $('manual').style.display='block'; setTimeout(function(){ $('manual').scrollIntoView(); },100); } }
   start();
 })();
 </script>

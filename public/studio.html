@@ -67,7 +67,7 @@ textarea{min-height:120px}
     <p style="margin-top:10px;font-size:16px;color:#4d463c">Connect the wallet that holds your $HALC and sign one free message. No email, no transaction.</p>
     <div class="row" style="margin-top:16px">
       <button class="btn" type="button" id="connect" style="font-size:15px;padding:15px 26px">Connect wallet</button>
-      <a class="mini" href="/holders" style="text-decoration:none">Sign in another app</a>
+      <a class="mini" href="/holders#manual" style="text-decoration:none">Sign in another app</a>
     </div>
     <p class="msg" id="msg" style="margin-top:12px"></p>
     <details style="margin-top:14px"><summary class="label" style="cursor:pointer">Developers: use an API key instead</summary>
@@ -170,11 +170,8 @@ textarea{min-height:120px}
   }
   $('f').addEventListener('submit',function(e){ e.preventDefault(); var k=$('key').value.trim();
     if(!/^kv_live_/.test(k)){ $('msg').className='msg err'; $('msg').textContent='Paste a key that starts with kv_live_.'; return; } open(k); });
-  $('connect').onclick=function(){
-    HW().connect(function(t){ $('msg').className='msg'; $('msg').textContent=t; })
-      .then(function(d){ open(d.key); })
-      .catch(function(e){ $('msg').className='msg err'; $('msg').textContent=e.message||'Something went wrong.'; });
-  };
+  $('connect').onclick=function(){ $('msg').textContent=''; HW().connect().catch(function(){}); };
+  document.addEventListener('halcor:wallet',function(e){ if(e.detail) open(e.detail.key); });
   $('disc').onclick=function(){ if(HW().key()===key) HW().disconnect(); signedOut(); $('msg').className='msg'; $('msg').textContent='Disconnected on this device.'; };
   document.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick=function(){
     document.querySelectorAll('[data-tab]').forEach(function(x){ x.setAttribute('aria-selected',x===b?'true':'false'); });
