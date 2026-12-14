@@ -50,6 +50,28 @@
       open:function(u){ return 'https://go.cb-w.com/dapp?cb_url='+encodeURIComponent(u); },get:'https://www.coinbase.com/wallet/downloads'}
   ];
 
+  // ---- official wallet logos (open-source web3icons pack, pinned version), shown as images; initials stay if a logo cannot load ----
+  var ICON_BASE='https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.58/dist/svgs/';
+  var ICONS={bitget:'exchanges/background/bitget.svg.js',binance:'exchanges/background/binance.svg.js',okx:'wallets/background/okx.svg.js',
+    metamask:'wallets/background/metamask.svg.js',trust:'wallets/background/trust.svg.js',coinbase:'wallets/background/coinbase.svg.js'};
+  var iconCache={};
+  function logo(id){
+    if(!ICONS[id]) return Promise.reject();
+    if(!iconCache[id]) iconCache[id]=import(ICON_BASE+ICONS[id]).then(function(m){
+      var svg=String(m&&m.default||''); if(svg.indexOf('<svg')<0) throw new Error('bad');
+      return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    });
+    return iconCache[id];
+  }
+  function fillLogos(root){
+    root.querySelectorAll('[data-logo]').forEach(function(el){
+      logo(el.getAttribute('data-logo')).then(function(src){
+        var img=new Image(); img.alt=''; img.src=src;
+        img.onload=function(){ el.textContent=''; el.style.background='transparent'; el.appendChild(img); };
+      }).catch(function(){});
+    });
+  }
+
   // ---- modal ----
   var modal=null, pending=null;
   function css(){
@@ -89,7 +111,7 @@
     document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&modal.style.display==='flex') close(); });
   }
   function say(t,err){ var m=document.getElementById('hw-msg'); if(m){ m.className='hw-msg'+(err?' err':''); m.textContent=t||''; } }
-  function icon(w){ return '<span class="hw-i" style="background:'+w.bg+';color:'+w.fg+'">'+esc(w.tag)+'</span>'; }
+  function icon(w){ return '<span class="hw-i" data-logo="'+w.id+'" style="background:'+w.bg+';color:'+w.fg+'">'+esc(w.tag)+'</span>'; }
   function foundFor(w){ return found.filter(function(f){ return w.match.test(f.name)||w.match.test(f.rdns); })[0]; }
   function drawList(){
     var body=document.getElementById('hw-body'); if(!body) return;
@@ -108,6 +130,7 @@
     }
     html+='<div class="hw-lbl">No wallet browser?</div><div class="hw-list"><a class="hw-w" href="/holders#manual" data-manual="1"><span class="hw-i" style="background:#f4ede0;color:#4d463c">✎</span><span class="hw-n">Sign in another app</span><span class="hw-t">Manual</span></a></div>';
     body.innerHTML=html;
+    fillLogos(body);
     body.querySelectorAll('[data-f]').forEach(function(b){ b.onclick=function(){ useProvider(found[+b.dataset.f]); }; });
     body.querySelectorAll('[data-w]').forEach(function(b){ b.onclick=function(){ pickWallet(WALLETS.filter(function(w){ return w.id===b.dataset.w; })[0]); }; });
     var man=body.querySelector('[data-manual]'); if(man) man.onclick=function(e){ if(location.pathname.replace(/\.html$/,'')==='/holders'){ e.preventDefault(); close(); var m=document.getElementById('manual'); if(m){ m.style.display='block'; m.scrollIntoView({behavior:'smooth'}); } } };
@@ -118,9 +141,10 @@
     var steps=mobile
       ? '<ol class="hw-steps"><li>Open the <b>'+esc(w.name.replace(' Wallet',''))+'</b> app and go to its Web3 wallet.</li><li>Open the browser (Discover / dApps) in the app.</li><li>Paste <b>halcor.tech/holders</b> and tap Connect wallet.</li></ol>'
       : '<p class="hw-sub" style="margin:8px 0 0">'+esc(w.name)+' was not found in this browser. Install its browser extension, then reload this page. On a phone, open halcor.tech in the wallet app\'s browser.</p>';
-    body.innerHTML='<div class="hw-lbl">'+esc(w.name)+'</div>'+steps
+    body.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-top:6px">'+icon(w)+'<b style="font-size:16px;font-weight:500">'+esc(w.name)+'</b></div>'+steps
       +'<p><button class="hw-btn" type="button" id="hw-copy">Copy link</button> <a class="hw-btn" style="background:transparent;color:#17130e" href="'+esc(w.get)+'" target="_blank" rel="noopener">Get '+esc(w.name)+'</a></p>'
       +'<p><button class="hw-x" type="button" id="hw-backl" style="width:auto;padding:0 14px;border-radius:999px;font-size:13px;margin-top:10px">← All wallets</button></p>';
+    fillLogos(body);
     document.getElementById('hw-copy').onclick=function(){ var u=location.origin+'/holders'; (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){ say('Link copied: '+u); }).catch(function(){ say(u); }); };
     document.getElementById('hw-backl').onclick=function(){ say(''); drawList(); };
   }
@@ -130,7 +154,7 @@
   }
   function open(){
     if(!modal) build();
-    scan(); say(''); drawList(); modal.style.display='flex'; document.documentElement.style.overflow='hidden';
+    scan(); say(''); Object.keys(ICONS).forEach(function(k){ logo(k).catch(function(){}); }); drawList(); modal.style.display='flex'; document.documentElement.style.overflow='hidden';
     setTimeout(drawList,350);
     return new Promise(function(res,rej){ if(pending) pending.reject(cancelErr()); pending={resolve:res,reject:rej}; });
   }
