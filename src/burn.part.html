@@ -72,7 +72,8 @@
     $('count').textContent=d.burns_available?fmt(d.burn_count):'–';
     $('msg').textContent='Checked '+new Date(d.checked_at).toLocaleString()+(d.stale?' (Robinhood Chain is slow, showing the last reading)':'');
     if(!d.burns_available||!d.burns.length){ $('burns').innerHTML='<p style="color:#6f6658">The list of burn transactions is not available right now. The total above is still live.</p>'; return; }
-    $('burns').innerHTML=d.burns.map(function(b){
+    var note=d.scan_complete===false?'<p style="color:#6f6658;font-size:14px;margin:0 2px 6px">Still reading older blocks. More burns appear over the next minutes.</p>':'';
+    $('burns').innerHTML=note+d.burns.map(function(b){
       return '<a class="burn" href="https://robinhoodchain.blockscout.com/tx/'+esc(b.tx)+'" rel="noopener"><div><b>🔥 '+fmt(b.amount_num)+' $HALC</b><br><span>'+(b.time?new Date(b.time).toLocaleDateString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')+'</span></div><span>'+esc(b.tx.slice(0,6))+'…'+esc(b.tx.slice(-4))+' ↗</span></a>';
     }).join('');
   }).catch(function(e){ $('total').textContent='–'; $('msg').className='msg err'; $('msg').textContent=e.message||'Could not reach the API.'; $('burns').innerHTML=''; });
