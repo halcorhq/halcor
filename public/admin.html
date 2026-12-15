@@ -40,7 +40,7 @@ button:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 <div class="wrap">
   <span class="label">Halcor · private</span>
   <h1>API key admin</h1>
-  <p style="color:var(--dim);margin:6px 0 0">Approve or revoke keys. Your admin token is the ADMIN_TOKEN you set in Netlify.</p>
+  <p style="color:var(--dim);margin:6px 0 0">Approve or revoke keys. Your admin token is the ADMIN_TOKEN you set in your hosting settings.</p>
 
   <div class="panel">
     <div class="row">
@@ -60,6 +60,10 @@ button:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
       <button class="ghost" type="button" data-f="revoked" aria-pressed="false">Revoked</button>
     </div>
     <div id="list" style="margin-top:10px"><p style="color:var(--dim)">Enter your token and load keys.</p></div>
+  </div>
+  <div class="panel">
+    <span class="label">Contact form</span>
+    <div id="leads" style="margin-top:10px"><p style="color:var(--dim)">Messages from the contact form show here after you load.</p></div>
   </div>
 </div>
 <script>
@@ -93,6 +97,10 @@ button:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
         .map(function(x){ return '<div class="stat"><span class="label">'+x[0]+'</span><b>'+esc(x[1])+'</b></div>'; }).join('');
       render();
     }).catch(function(e){ msg.style.color='var(--bad)'; msg.textContent=e.message; });
+    call('/api/admin/leads').then(function(d){
+      var L=document.getElementById('leads');
+      L.innerHTML=d.leads.length?d.leads.map(function(l){ return '<div class="key"><div><div class="email">'+esc(l.name)+' · <a href="mailto:'+esc(l.email)+'">'+esc(l.email)+'</a></div><div class="meta">'+esc((l.created_at||'').replace('T',' ').slice(0,16))+' · '+esc(l.model||'')+'</div><p style="margin:8px 0 0;white-space:pre-wrap">'+esc(l.message||'')+'</p></div></div>'; }).join(''):'<p style="color:var(--dim)">No messages yet.</p>';
+    }).catch(function(){});
   }
   document.getElementById('load').addEventListener('click', load);
   tokenEl.addEventListener('keydown', function(e){ if(e.key==='Enter') load(); });

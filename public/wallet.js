@@ -199,6 +199,11 @@
     disconnect:function(){ store(K,null); store(A,null); paint(); document.dispatchEvent(new CustomEvent('halcor:wallet',{detail:null})); }
   };
   window.HalcorWallet=HW;
+  // Share to X: opens the X composer with the text and link; nothing is posted without the person confirming in X.
+  window.halcorShare=function(text,url){
+    var u='https://x.com/intent/post?text='+encodeURIComponent(String(text||'').slice(0,240))+'&url='+encodeURIComponent(url||'https://halcor.tech');
+    var w=window.open(u,'_blank','noopener'); if(!w) location.href=u;
+  };
 
   function boot(){
     paint(); scan();

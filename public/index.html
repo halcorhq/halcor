@@ -390,6 +390,13 @@ h1,h2{font-weight:400;letter-spacing:-.045em}
 <script src="/wallet.js" defer></script>
 <style>@media (max-width:620px){.nav .word{display:none}.menu .wb{display:inline-flex!important}}
 .menu .wb.on{background:#e4f3ea!important;color:#1f6b3f!important;border-color:#bfe3cc!important;font-family:"JetBrains Mono",monospace}</style>
+<style>
+.live{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.live>*{display:block;padding:12px 14px;border-radius:12px;background:var(--panel2,#f4ecdd);text-decoration:none;color:inherit}
+.live span{display:block;font:500 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.live b{display:block;font-size:20px;font-weight:500;letter-spacing:-.02em;margin-top:4px}
+@media (max-width:620px){.live{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 
@@ -410,6 +417,8 @@ h1,h2{font-weight:400;letter-spacing:-.045em}
       <a href="/insights">Insights</a>
       <a href="#api">API</a>
       <a href="#token">$HALC</a>
+      <a href="/chat">Chat</a>
+      <a href="/arena">Arena</a>
       <a class="btn line wb" href="/holders" data-wallet-btn>Connect wallet</a>
       <a class="btn line" href="/tools">Open app →</a>
       <a class="btn" href="#contact">Book a call</a>
@@ -662,6 +671,11 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
             <dt>Launch</dt><dd>Pons V2</dd>
           </dl>
           <div class="warn">Only trust the contract address on halcor.tech and @halcorHQ. Anyone sending you another address is not us.</div>
+          <div class="live" id="livestats">
+            <a href="/burn"><span>🔥 Burned</span><b id="ls-burn">–</b></a>
+            <div><span>Requests today</span><b id="ls-req">–</b></div>
+            <div><span>Active users today</span><b id="ls-act">–</b></div>
+          </div>
         </div>
         <div class="panel" style="display:flex;flex-direction:column;gap:16px">
           <span class="label gold">Get $HALC</span>
@@ -670,6 +684,7 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:auto">
             <button class="btn" id="ca-copy2" type="button">Copy CA</button>
             <a class="btn line" href="/holders">Holder tier →</a>
+            <a class="btn line" href="/burn">Burn tracker →</a>
             <a class="btn line" href="https://x.com/halcorHQ" rel="noopener">Follow @halcorHQ</a>
           </div>
         </div>
@@ -713,7 +728,7 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
         <div class="num">10 — FAQ</div>
         <div><h2>Questions, <em>answered</em>.</h2></div>
       </div>
-      <div class="faq"><details class="qa"><summary>What is Halcor?</summary><p>An AI engineering studio. We build agents, retrieval and AI infrastructure for companies, and run a public AI API you can use today.</p></details><details class="qa"><summary>Is it free to try?</summary><p>Yes. The live demos need no signup. An API key is free and gives you 50 requests a day.</p></details><details class="qa"><summary>How do I get an API key?</summary><p>Enter your email in the API section of this page. The key appears instantly and is shown only once, so save it.</p></details><details class="qa"><summary>Which AI models do you use?</summary><p>Open models through Groq first, with Google Gemini as a backup. If one is busy, your request moves to the next automatically.</p></details><details class="qa"><summary>Do you store my prompts?</summary><p>No. We pass them to the model provider to get an answer and keep only daily usage counts. See the Privacy page for details.</p></details><details class="qa"><summary>What is $HALC?</summary><p>The community token for Halcor, launched on Pons V2. It is not financial advice or a promise of value. Only use the contract address shown on this site.</p></details><details class="qa"><summary>Do $HALC holders get anything?</summary><p>Yes. Link a wallet holding 1,000,000 $HALC or more to your API key on the <a class="gold" href="/holders">Holders page</a> and the key gets 500 requests a day instead of 50, plus the <a class="gold" href="/studio">Holder Studio</a>. Linking is a free signature, never a transaction.</p></details><details class="qa"><summary>Where do I find the official CA?</summary><p>In the $HALC section above, with a copy button. We never send contract addresses by DM.</p></details><details class="qa"><summary>How do I work with Halcor?</summary><p>Book a scoping call with the form below, or open any solution card and press "Build this for us".</p></details></div>
+      <div class="faq"><details class="qa"><summary>What is Halcor?</summary><p>An AI engineering studio. We build agents, retrieval and AI infrastructure for companies, and run a public AI API you can use today.</p></details><details class="qa"><summary>Is it free to try?</summary><p>Yes. The live demos need no signup. An API key is free and gives you 50 requests a day.</p></details><details class="qa"><summary>How do I get an API key?</summary><p>Enter your email in the API section of this page. The key appears instantly and is shown only once, so save it.</p></details><details class="qa"><summary>Which AI models do you use?</summary><p>Open models through Groq first, with Google Gemini as a backup. If one is busy, your request moves to the next automatically.</p></details><details class="qa"><summary>Do you store my prompts?</summary><p>Not for the demos, Studio or API: we pass them to the model provider and keep only daily usage counts. The Chat page is different: it saves your conversations so you can come back to them, until you delete them. See the Privacy page for details.</p></details><details class="qa"><summary>What is $HALC?</summary><p>The community token for Halcor, launched on Pons V2. It is not financial advice or a promise of value. Only use the contract address shown on this site.</p></details><details class="qa"><summary>Do $HALC holders get anything?</summary><p>Yes. Link a wallet holding 1,000,000 $HALC or more to your API key on the <a class="gold" href="/holders">Holders page</a> and the key gets 500 requests a day instead of 50, plus the <a class="gold" href="/studio">Holder Studio</a>. Linking is a free signature, never a transaction.</p></details><details class="qa"><summary>Where do I find the official CA?</summary><p>In the $HALC section above, with a copy button. We never send contract addresses by DM.</p></details><details class="qa"><summary>How do I work with Halcor?</summary><p>Book a scoping call with the form below, or open any solution card and press "Build this for us".</p></details></div>
     </div>
   </section>
 
@@ -731,7 +746,7 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
           <a class="btn line" href="/scope" style="margin-top:24px">Not sure what to build? Scope it with AI →</a>
           <p class="label" style="margin-top:28px">hello@halcor.tech</p>
         </div>
-        <form id="leadform" name="contact" method="POST" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+        <form id="leadform" name="contact" method="POST" novalidate>
           <input type="hidden" name="form-name" value="contact">
           <p hidden><label>Leave empty<input name="bot-field"></label></p>
           <label for="f-name">Name<input id="f-name" name="name" autocomplete="name"></label>
@@ -756,6 +771,7 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
       <a href="#models">Engagement</a>
       <a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a>
       <a href="/dashboard">Dashboard</a>
+      <a href="/chat">Chat</a><a href="/holders">$HALC holders</a><a href="/studio">Holder Studio</a><a href="/arena">Model Arena</a><a href="/burn">Burn tracker</a>
       <a href="/status">Status</a>
       <a href="/changelog">Changelog</a><a href="/changelog.xml">RSS</a>
       <a href="/terms">Terms</a>
@@ -869,9 +885,10 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
     requestAnimationFrame(frame);
   });
 
-  // ---------- Netlify form submit (works once deployed on Netlify) ----------
+  // ---------- Contact form: stored by the Halcor API, read on /admin.html ----------
   function send(form){
-    return fetch('/', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(new FormData(form)).toString()})
+    var d={}; new FormData(form).forEach(function(v,k){ d[k]=v; });
+    return fetch('/api/v1/contact', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(d)})
       .then(function(r){ if(!r.ok) throw new Error(r.status); });
   }
   var okEmail=function(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); };
@@ -894,7 +911,7 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
   function showKey(k){ currentKey=k; keyEl.textContent=k; keyEl.classList.remove('empty'); inline.textContent=k.slice(0,16)+'…'; try{ localStorage.setItem('kv_key',k); }catch(e){} }
   if (currentKey) showKey(currentKey);
   var NAMES={gemini:'Gemini (Google)',groq:'Groq (Llama)',openai:'OpenAI',anthropic:'Anthropic (Claude)'};
-  function offline(){ st.textContent='API runs on the deployed Netlify site. This preview cannot reach it.'; st.style.color='#c2410c'; }
+  function offline(){ st.textContent='API runs on the deployed site. This preview cannot reach it.'; st.style.color='#c2410c'; }
   if (!API) offline(); else fetch(API+'/api/health').then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(h){
     st.innerHTML='<span class="gold">● Live</span> · '+(h.providers.length? h.providers.map(function(p){return NAMES[p]||p;}).join(', ') : 'no provider configured yet')+' · '+h.daily_limit+' requests/day per key'+(h.key_mode==='approval'?' · keys need approval':'');
     h.providers.forEach(function(p){ var o=document.createElement('option'); o.value=p; o.textContent=NAMES[p]||p; sel.appendChild(o); });
@@ -1089,6 +1106,11 @@ GET  /api/v1/usage    <span class="c"># your requests today</span>
     function fb(t){ var a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); var r=false; try{ r=document.execCommand('copy'); }catch(e){} document.body.removeChild(a); return r; }
     document.getElementById('ca-copy').addEventListener('click',function(){ copy(this); });
     document.getElementById('ca-copy2').addEventListener('click',function(){ copy(this); });
+    (function(){
+      var f=function(n){ return Number(n).toLocaleString('en-US',{maximumFractionDigits:0}); };
+      fetch('/api/v1/burn').then(function(r){return r.json();}).then(function(d){ if(d&&d.burned_num!=null) document.getElementById('ls-burn').textContent=f(d.burned_num)+' $HALC'; }).catch(function(){});
+      fetch('/api/v1/stats').then(function(r){return r.json();}).then(function(d){ if(d&&d.today){ document.getElementById('ls-req').textContent=f(d.today.requests); document.getElementById('ls-act').textContent=f(d.today.active_users); } }).catch(function(){});
+    })();
   })();
 })();
 </script>
