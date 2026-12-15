@@ -1,6 +1,7 @@
-// Halcor API — one Netlify Function that serves every /api/* route.
+// Halcor API — one handler that serves every /api/* route.
+// Runs as a Netlify Function, or on Cloudflare Pages through functions/api/[[path]].js (data in a D1 database bound as DB).
 //
-// Environment variables (Netlify → Site configuration → Environment variables):
+// Environment variables (Cloudflare → Pages project → Settings → Variables and Secrets, or Netlify → Environment variables):
 //   GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY   (set any you have; at least one)
 //   GEMINI_MODEL, GROQ_MODEL, OPENAI_MODEL, ANTHROPIC_MODEL            (optional model overrides)
 //   DEFAULT_PROVIDER   gemini | groq | openai | anthropic              (optional)
@@ -29,23 +30,26 @@ const ORDER = ["gemini", "groq", "openai", "anthropic"];
 
 // ---------- helpers ----------
 const env = (k) => {
+  const cf = globalThis.__HALCOR_ENV__; // Cloudflare Pages passes its variables here
+  if (cf && cf[k] !== undefined && cf[k] !== "") return String(cf[k]);
   try { if (globalThis.Netlify?.env?.get) { const v = Netlify.env.get(k); if (v !== undefined) return v; } } catch {}
-  return process.env[k];
+  return typeof process !== "undefined" ? process.env?.[k] : undefined;
 };
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
 };
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json", ...CORS } });
+const json = (data, status = 200, extra = {}) =>
+  new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json", ...CORS, ...extra } });
 const fail = (status, code, message) => json({ error: { code, message } }, status);
 
 let _store;
 async function store() {
   if (_store) return _store;
   if (globalThis.__HALCOR_STORE__) return (_store = globalThis.__HALCOR_STORE__); // tests
-  const { getStore } = await import("@netlify/blobs");
+  const pkg = "@netlify/blobs"; // only on Netlify; Cloudflare sets __HALCOR_STORE__ to a D1 table instead
+  const { getStore } = await import(pkg);
   return (_store = getStore({ name: "halcor-api", consistency: "strong" }));
 }
 const getJSON = async (k) => (await store()).get(k, { type: "json" });
@@ -70,6 +74,8 @@ const configured = () => {
   return ORDER.filter((p) => !!env(PROVIDERS[p].env) && (!allow.length || allow.includes(p)));
 };
 const modelFor = (p) => env(PROVIDERS[p].model) || PROVIDERS[p].fallbackModel;
+// Studio compare: Netlify stops functions at about 10 s; Cloudflare has no such wall-clock cap, so slow thinking models get 20 s there.
+const compareTimeout = () => parseInt(env("COMPARE_TIMEOUT_MS") || "", 10) || (globalThis.__HALCOR_ENV__ ? 20000 : 8500);
 // Backup models tried in order when the main one is busy or retired (override with e.g. GEMINI_FALLBACK_MODELS="a,b").
 const DEFAULT_BACKUPS = { gemini: ["gemini-flash-lite-latest", "gemini-flash-latest"], groq: ["llama-3.1-8b-instant", "openai/gpt-oss-20b"], openai: [], anthropic: [] };
 const fallbackModels = (p) => {
@@ -323,6 +329,7 @@ async function toolFree(req, ctx) {
   const used = (await getJSON(k))?.count || 0;
   if (used >= limit) return fail(429, "tool_limit", `You've used today's ${limit} free tool runs. Get a free API key on the API Docs page for more.`);
   await setJSON(k, { count: used + 1 });
+  await bumpStats(1, false);
   const r = await runTool(String(body?.tool || ""), body);
   if (r.status !== 200) { await setJSON(k, { count: used }); return json(r.data, r.status); }
   return json({ ...r.data, runs_left_today: limit - used - 1 });
@@ -335,6 +342,7 @@ async function toolKey(req, name) {
   const limit = await limitFor(a.hash);
   if (used >= limit) return fail(429, "daily_limit", `Daily limit of ${limit} requests reached. It resets at 00:00 UTC.`);
   await setJSON(uKey, { count: used + 1 });
+  await bumpStats(1, used === 0);
   const r = await runTool(name, await readBody(req));
   if (r.status !== 200) { await setJSON(uKey, { count: used }); return json(r.data, r.status); }
   return json({ ...r.data, usage: { requests_today: used + 1, daily_limit: limit } });
@@ -470,6 +478,17 @@ function jAdd(P, Q) {
   return [X3, mod(R * (U1H2 - X3) - S1 * H3, p), mod(H * P[2] * Q[2], p)];
 }
 function jMul(pt, k) { let R = [0n, 1n, 0n], A = [pt[0], pt[1], 1n]; while (k > 0n) { if (k & 1n) R = jAdd(R, A); A = jDouble(A); k >>= 1n; } return R; }
+// a·P + b·Q in one pass (Shamir's trick): half the doublings, so sign-in stays fast on small CPU budgets.
+function jMul2(P, a, Q, b) {
+  const Pj = [P[0], P[1], 1n], Qj = [Q[0], Q[1], 1n], PQ = jAdd(Pj, Qj);
+  let R = [0n, 1n, 0n];
+  for (let i = Math.max(a.toString(2).length, b.toString(2).length) - 1; i >= 0; i--) {
+    R = jDouble(R);
+    const x = (a >> BigInt(i)) & 1n, y = (b >> BigInt(i)) & 1n;
+    if (x && y) R = jAdd(R, PQ); else if (x) R = jAdd(R, Pj); else if (y) R = jAdd(R, Qj);
+  }
+  return R;
+}
 function toAffine([X, Y, Z]) { if (Z === 0n) return null; const p = SECP.p, zi = inv(Z, p), z2 = mod(zi * zi, p); return [mod(X * z2, p), mod(Y * z2 * zi, p)]; }
 const pubToAddress = ([x, y]) => "0x" + toHex(keccak256(new Uint8Array([...big32(x), ...big32(y)]))).slice(24);
 const personalHash = (msg) => { const m = new TextEncoder().encode(msg); return keccak256(new Uint8Array([...new TextEncoder().encode("\x19Ethereum Signed Message:\n" + m.length), ...m])); };
@@ -486,7 +505,7 @@ function recoverPersonal(msg, sigHex) {
   if (mod(y * y, p) !== y2) throw new Error("bad r");
   if (Number(y & 1n) !== v) y = p - y;
   const e = mod(bigFrom(personalHash(msg)), n), ri = inv(r, n);
-  const Q = toAffine(jAdd(jMul([r, y], mod(s * ri, n)), jMul(G, mod(-e * ri, n))));
+  const Q = toAffine(jMul2([r, y], mod(s * ri, n), G, mod(-e * ri, n)));
   if (!Q) throw new Error("bad signature");
   return pubToAddress(Q);
 }
@@ -594,6 +613,24 @@ async function holderUnlink(req) {
 }
 
 
+// ---------- Contact form (stored here so it works on any host; read it on /admin.html) ----------
+async function contact(req, ctx) {
+  const b = await readBody(req);
+  if (b?.["bot-field"]) return json({ ok: true }); // honeypot
+  const name = String(b?.name || "").trim().slice(0, 120), email = String(b?.email || "").trim().toLowerCase();
+  const model = String(b?.model || "").trim().slice(0, 60), message = String(b?.message || "").trim().slice(0, 4000);
+  if (!name || !validEmail(email)) return fail(400, "bad_contact", "Add your name and a valid work email.");
+  const ipKey = `contact-ip/${await sha256(clientIp(req, ctx))}/${today()}`;
+  const n = (await getJSON(ipKey))?.count || 0;
+  if (n >= 10) return fail(429, "too_many_messages", "Too many messages today. Email hello@halcor.tech instead.");
+  await setJSON(ipKey, { count: n + 1 });
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await setJSON(`lead/${id}`, { id, name, email, model, message, created_at: new Date().toISOString() });
+  const index = (await getJSON("index/leads")) || [];
+  index.unshift(id); await setJSON("index/leads", index.slice(0, 500));
+  return json({ ok: true });
+}
+
 // ---------- Wallet sign-in: connect + sign once, no email and no pasted key ----------
 // The wallet gets its own API key. It is kept encrypted (AES-GCM) so the same key comes back on every sign-in.
 // The encryption secret is WALLET_KEY_SECRET, else ADMIN_TOKEN, else the provider keys. With none set, each sign-in issues a fresh key.
@@ -687,6 +724,7 @@ async function spend(hash, n) {
   const limit = await limitFor(hash);
   if (used + n > limit) return { error: fail(429, "daily_limit", `This needs ${n} request${n > 1 ? "s" : ""} and you have ${Math.max(0, limit - used)} left today. It resets at 00:00 UTC.`) };
   await setJSON(uKey, { count: used + n });
+  await bumpStats(n, used === 0);
   return { uKey, used, limit, refund: async (k) => { const now = (await getJSON(uKey))?.count || 0; await setJSON(uKey, { count: Math.max(0, now - k) }); } };
 }
 async function studioModels(req) {
@@ -716,16 +754,21 @@ async function compare(req) {
   const results = await Promise.all(picked.map(async (o) => {
     const t0 = Date.now();
     try {
-      const out = await callProvider(o.provider, o.model, { system, messages: [{ role: "user", content: input }], maxTokens, temperature, signal: AbortSignal.timeout(8500) });
+      const out = await callProvider(o.provider, o.model, { system, messages: [{ role: "user", content: input }], maxTokens, temperature, signal: AbortSignal.timeout(compareTimeout()) });
       return { id: o.id, provider: o.provider, model: o.model, ok: true, output: out.text, latency_ms: Date.now() - t0, tokens: out.tokens || {} };
     } catch (e) {
       const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
-      return { id: o.id, provider: o.provider, model: o.model, ok: false, error: timedOut ? "Took longer than 8.5 seconds." : `Busy or unavailable (${e?.status || 500}).`, latency_ms: Date.now() - t0 };
+      return { id: o.id, provider: o.provider, model: o.model, ok: false, error: timedOut ? `Took longer than ${compareTimeout() / 1000} seconds.` : `Busy or unavailable (${e?.status || 500}).`, latency_ms: Date.now() - t0 };
     }
   }));
   const failed = results.filter((r) => !r.ok).length;
   if (failed) await s.refund(failed);
-  return json({ results, usage: { requests_used: picked.length - failed, daily_limit: s.limit } });
+  let compare_id = null;
+  const okIds = results.filter((r) => r.ok).map((r) => r.id);
+  if (okIds.length >= 2) {
+    compare_id = newId(); await setJSON(`cmp/${compare_id}`, { hash: a.hash, ids: okIds, created: Date.now() });
+  }
+  return json({ results, compare_id, usage: { requests_used: picked.length - failed, daily_limit: s.limit } });
 }
 async function docsAsk(req) {
   const a = await authKey(req); if (a.error) return a.error;
@@ -753,6 +796,162 @@ async function docsAsk(req) {
     return { doc: d ? d.name : null, doc_number: d ? n : null, quote, verified: !!d && quote.length >= 4 && norm(d.text).includes(norm(quote)) };
   }).filter((x) => x.quote) : [];
   return json({ found, answer: str(out.answer, 2500) || "The documents do not say.", sources, documents: docs.map((d) => ({ name: d.name, chars: d.text.length })), provider: r.provider, model: r.model, latency_ms: r.latency_ms, usage: { requests_used: 1, daily_limit: s.limit } });
+}
+
+// ---------- Public stats (approximate counters, shown on the homepage) ----------
+function newId() { const b = new Uint8Array(9); crypto.getRandomValues(b); return toHex(b); }
+async function bumpStats(n, newUser) {
+  try {
+    const k = `stats/${today()}`, cur = (await getJSON(k)) || { requests: 0, active_users: 0 };
+    cur.requests = (cur.requests || 0) + n; if (newUser) cur.active_users = (cur.active_users || 0) + 1;
+    await setJSON(k, cur);
+  } catch { /* stats never block a request */ }
+}
+async function stats() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const v = (await getJSON(`stats/${d}`)) || {};
+    days.push({ date: d, requests: v.requests || 0, active_users: v.active_users || 0 });
+  }
+  const t = days[days.length - 1];
+  return json({ today: { date: t.date, requests: t.requests, active_users: t.active_users },
+    last_7_days: { requests: days.reduce((n, d) => n + d.requests, 0) }, days }, 200, { "cache-control": "public, max-age=60" });
+}
+
+// ---------- Burn tracker: $HALC held by the dead address, read live from Robinhood Chain ----------
+const DEAD = "0x000000000000000000000000000000000000dead";
+const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+async function rpcRaw(method, params) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(HOLDER_RPC(), { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    const j = await r.json();
+    if (!j || j.error || j.result === undefined) throw new Error(j?.error?.message || "rpc error");
+    return j.result;
+  } finally { clearTimeout(t); }
+}
+const fmtUnits = (raw, dec) => { const base = 10n ** BigInt(dec); const whole = raw / base, frac = raw % base;
+  return whole.toString() + (frac ? "." + frac.toString().padStart(dec, "0").slice(0, 2).replace(/0+$/, "") : ""); };
+async function burnInfo() {
+  const cached = await getJSON("burn/cache");
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return json(cached.data, 200, { "cache-control": "public, max-age=120" });
+  let data;
+  try {
+    const dec = Number(await rpcCall("0x313ce567"));
+    const burned = await rpcCall("0x70a08231" + DEAD.slice(2).padStart(64, "0"));
+    let supply = null; try { supply = await rpcCall("0x18160ddd"); } catch {}
+    let burns = [], burnsOk = true;
+    try {
+      const logs = await rpcRaw("eth_getLogs", [{ address: HALC_TOKEN(), fromBlock: env("BURN_FROM_BLOCK") || "0x0", toBlock: "latest",
+        topics: [TRANSFER_TOPIC, null, "0x" + DEAD.slice(2).padStart(64, "0")] }]);
+      const recent = (Array.isArray(logs) ? logs : []).slice(-25).reverse();
+      const blocks = {};
+      await Promise.all([...new Set(recent.map((l) => l.blockNumber))].map(async (bn) => {
+        try { const b = await rpcRaw("eth_getBlockByNumber", [bn, false]); blocks[bn] = parseInt(b.timestamp, 16) * 1000; } catch {}
+      }));
+      burns = recent.map((l) => { const raw = BigInt(l.data === "0x" ? 0 : l.data);
+        return { tx: l.transactionHash, from: "0x" + String(l.topics[1] || "").slice(-40), amount: fmtUnits(raw, dec), amount_num: tokensOf(raw, dec), time: blocks[l.blockNumber] ? new Date(blocks[l.blockNumber]).toISOString() : null }; });
+      data = { burn_count: Array.isArray(logs) ? logs.length : burns.length };
+    } catch { burnsOk = false; data = {}; }
+    data = { ...data, token: HALC_TOKEN(), dead_address: DEAD, burned: fmtUnits(burned, dec), burned_num: tokensOf(burned, dec),
+      total_supply: supply != null ? fmtUnits(supply, dec) : null,
+      burned_pct: supply ? Number((burned * 100000000n) / supply) / 1000000 : null,
+      burns, burns_available: burnsOk, checked_at: new Date().toISOString(), source: "Robinhood Chain RPC" };
+  } catch {
+    if (cached) return json({ ...cached.data, stale: true }, 200);
+    return fail(503, "chain_unavailable", "Robinhood Chain could not be reached. Try again in a minute.");
+  }
+  await setJSON("burn/cache", { at: Date.now(), data });
+  return json(data, 200, { "cache-control": "public, max-age=120" });
+}
+
+// ---------- Chat history: conversations saved per API key (a wallet sign-in gives every wallet its own key) ----------
+const CHAT_MAX = 100, CHAT_MSGS = 60;
+async function chatList(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  return json({ chats: (await getJSON(`chats/${a.hash}`)) || [] });
+}
+async function chatGet(req, id) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const c = /^[0-9a-f]{18}$/.test(id) ? await getJSON(`chat/${a.hash}/${id}`) : null;
+  if (!c || c.deleted) return fail(404, "not_found", "This chat does not exist.");
+  return json(c);
+}
+async function chatDelete(req, id) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((c) => c.id !== id);
+  await setJSON(`chats/${a.hash}`, list);
+  await setJSON(`chat/${a.hash}/${id}`, { deleted: true });
+  return json({ ok: true });
+}
+async function chatSend(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const body = await readBody(req);
+  const text = str(body?.message, 8000) || "";
+  if (text.length < 1) return fail(400, "missing_input", "Type a message.");
+  let id = /^[0-9a-f]{18}$/.test(String(body?.id || "")) ? String(body.id) : null;
+  let c = id ? await getJSON(`chat/${a.hash}/${id}`) : null;
+  if (id && (!c || c.deleted)) return fail(404, "not_found", "This chat does not exist.");
+  if (!c) { id = newId(); c = { id, title: text.replace(/\s+/g, " ").slice(0, 60), created_at: new Date().toISOString(), messages: [] }; }
+  const s = await spend(a.hash, 1); if (s.error) return s.error;
+  const history = [...c.messages, { role: "user", content: text }];
+  // Send the most recent turns that fit in about 24,000 characters.
+  const ctx = []; let chars = 0;
+  for (let i = history.length - 1; i >= 0 && ctx.length < 20; i--) { chars += history[i].content.length; if (chars > 24000 && ctx.length) break; ctx.unshift({ role: history[i].role, content: history[i].content }); }
+  const system = "You are Halcor, a concise and accurate AI assistant. Answer in the language of the user's last message.";
+  let out = null;
+  const opt = modelOptions().find((o) => o.id === String(body?.model || ""));
+  if (opt) {
+    try { const r = await callProvider(opt.provider, opt.model, { system, messages: ctx, maxTokens: 1200, signal: AbortSignal.timeout(8000) });
+      out = { text: r.text, provider: opt.provider, model: opt.model }; } catch {}
+  }
+  if (!out) {
+    const r = await runModels({ system, messages: ctx, maxTokens: 1200, preferred: env("DEFAULT_PROVIDER") || "groq" });
+    if (r.error) { await s.refund(1); return r.error; }
+    if (r.failed) { await s.refund(1); return fail(502, "provider_error", "The models are busy right now. Try again in a few seconds."); }
+    out = r;
+  }
+  const now = new Date().toISOString();
+  c.messages = [...history, { role: "assistant", content: out.text, model: `${out.provider}:${out.model}`, at: now }].slice(-CHAT_MSGS);
+  c.updated_at = now;
+  await setJSON(`chat/${a.hash}/${id}`, c);
+  const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((x) => x.id !== id);
+  list.unshift({ id, title: c.title, updated_at: now, messages: c.messages.length });
+  for (const old of list.slice(CHAT_MAX)) await setJSON(`chat/${a.hash}/${old.id}`, { deleted: true });
+  await setJSON(`chats/${a.hash}`, list.slice(0, CHAT_MAX));
+  return json({ id, title: c.title, reply: out.text, provider: out.provider, model: out.model, usage: { requests_today: s.used + 1, daily_limit: s.limit } });
+}
+
+// ---------- Model Arena: holders vote for the best answer in Compare; weekly and all-time boards ----------
+function weekStart(d = new Date()) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); }
+async function arenaVote(req) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const deny = await requireHolder(a); if (deny) return deny;
+  const body = await readBody(req);
+  const id = String(body?.compare_id || ""), pick = String(body?.pick || "");
+  const c = /^[0-9a-f]{18}$/.test(id) ? await getJSON(`cmp/${id}`) : null;
+  if (!c || c.hash !== a.hash) return fail(404, "not_found", "Run a comparison first, then vote on it.");
+  if (c.voted) return fail(409, "already_voted", "You already voted on this comparison.");
+  if (!c.ids.includes(pick)) return fail(400, "bad_pick", "Pick one of the models in this comparison.");
+  if (Date.now() - c.created > 24 * 3600 * 1000) return fail(400, "too_old", "Votes are open for 24 hours after a comparison.");
+  await setJSON(`cmp/${id}`, { ...c, voted: pick });
+  for (const key of [`arena/week/${weekStart()}`, "arena/all"]) {
+    const board = (await getJSON(key)) || { models: {}, votes: 0 };
+    for (const m of c.ids) { const r = board.models[m] || { wins: 0, games: 0 }; r.games++; if (m === pick) r.wins++; board.models[m] = r; }
+    board.votes = (board.votes || 0) + 1;
+    await setJSON(key, board);
+  }
+  return json({ ok: true, voted: pick });
+}
+function rankBoard(board) {
+  return Object.entries(board?.models || {}).map(([id, r]) => ({ id, provider: id.split(":")[0], model: id.split(":").slice(1).join(":"), wins: r.wins, games: r.games, win_rate: r.games ? Math.round((r.wins / r.games) * 1000) / 10 : 0 }))
+    .sort((x, y) => y.win_rate - x.win_rate || y.wins - x.wins || y.games - x.games);
+}
+async function arenaBoard() {
+  const ws = weekStart(), week = await getJSON(`arena/week/${ws}`), all = await getJSON("arena/all");
+  return json({ week_start: ws, week: { votes: week?.votes || 0, leaderboard: rankBoard(week) }, all_time: { votes: all?.votes || 0, leaderboard: rankBoard(all) } }, 200, { "cache-control": "public, max-age=60" });
 }
 
 // ---------- routes ----------
@@ -856,6 +1055,7 @@ async function chat(req) {
   const limit = await limitFor(a.hash);
   if (used >= limit) return fail(429, "daily_limit", `Daily limit of ${limit} requests reached. It resets at 00:00 UTC.`);
   await setJSON(uKey, { count: used + 1 });
+  await bumpStats(1, used === 0);
 
   const started = Date.now();
   const errors = [];
@@ -896,9 +1096,14 @@ async function chat(req) {
 
 async function admin(req, action) {
   const token = env("ADMIN_TOKEN");
-  if (!token || token.length < 12) return fail(503, "admin_disabled", "Set ADMIN_TOKEN (12+ characters) in Netlify to use admin.");
+  if (!token || token.length < 12) return fail(503, "admin_disabled", "Set ADMIN_TOKEN (12+ characters) in your hosting settings to use admin.");
   if (bearer(req) !== token) return fail(401, "unauthorized", "Wrong admin token.");
 
+  if (action === "leads" && req.method === "GET") {
+    const ids = (await getJSON("index/leads")) || [], leads = [];
+    for (const id of ids.slice(0, 100)) { const l = await getJSON(`lead/${id}`); if (l) leads.push(l); }
+    return json({ leads });
+  }
   if (action === "keys" && req.method === "GET") {
     const emails = (await getJSON("index/emails")) || [];
     const rows = [];
@@ -945,6 +1150,15 @@ export default async (req, ctx) => {
     if (path === "/api/v1/usage" && req.method === "GET") return await usage(req);
     if (path === "/api/demo" && req.method === "POST") return await demo(req, ctx);
     if (path === "/api/v1/usage/history" && req.method === "GET") return await usageHistory(req);
+    if (path === "/api/v1/stats" && req.method === "GET") return await stats();
+    if (path === "/api/v1/burn" && req.method === "GET") return await burnInfo();
+    if (path === "/api/v1/arena" && req.method === "GET") return await arenaBoard();
+    if (path === "/api/v1/arena/vote" && req.method === "POST") return await arenaVote(req);
+    if (path === "/api/v1/chats" && req.method === "GET") return await chatList(req);
+    if (path === "/api/v1/chats/send" && req.method === "POST") return await chatSend(req);
+    if (path.startsWith("/api/v1/chats/") && req.method === "GET") return await chatGet(req, path.slice("/api/v1/chats/".length));
+    if (path.startsWith("/api/v1/chats/") && req.method === "DELETE") return await chatDelete(req, path.slice("/api/v1/chats/".length));
+    if (path === "/api/v1/contact" && req.method === "POST") return await contact(req, ctx);
     if (path === "/api/v1/wallet/challenge" && req.method === "POST") return await walletChallenge(req, ctx);
     if (path === "/api/v1/wallet/login" && req.method === "POST") return await walletLogin(req);
     if (path === "/api/v1/holder" && req.method === "GET") return await holderStatus(req);
