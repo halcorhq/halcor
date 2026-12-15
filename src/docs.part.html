@@ -33,7 +33,7 @@ td code{font-size:12.5px;color:var(--gold)}
     <p>One endpoint for chat completions across several models, with automatic fallback when a model is busy. Free keys, 50 requests per key per day.</p>
   </div>
   <div class="layout">
-    <nav class="toc" aria-label="On this page"><a href="#start">Quick start</a><a href="#auth">Authentication</a><a href="#chat">Chat</a><a href="#tools">Tools</a><a href="#usage">Usage</a><a href="#holders">Holder tier</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#models">Models</a></nav>
+    <nav class="toc" aria-label="On this page"><a href="#start">Quick start</a><a href="#auth">Authentication</a><a href="#chat">Chat</a><a href="#tools">Tools</a><a href="#usage">Usage</a><a href="#holders">Holder tier</a><a href="#community">Chats, Arena, burn</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#models">Models</a></nav>
     <div class="doc">
       <section id="start">
         <h2>Quick <em>start</em></h2>
@@ -146,6 +146,21 @@ console.log(data.output);</pre>
           <tr><td>POST</td><td><code>/api/v1/docs/ask</code></td><td>Holders. Body <code>{"question","docs":[{"name","text"}]}</code>, up to 5 documents and 40,000 characters. Returns the answer with sources, each quote checked against its document.</td></tr>
         </table></div>
         <p>One wallet backs one key at a time. Linking it to another key removes it from the first. Holders also get the <a href="/studio" class="gold">Holder Studio</a>.</p>
+      </section>
+      <section id="community">
+        <h2>Chats, Model Arena, burn and stats</h2>
+        <p>Saved chats need a key (a wallet sign-in gives you one). The Arena, burn tracker and stats are public.</p>
+        <div class="tw"><table>
+          <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+          <tr><td>POST</td><td><code>/api/v1/chats/send</code></td><td>Body <code>{"message", "id"?, "model"?}</code>. Leave out <code>id</code> to start a chat. Returns <code>{"id","title","reply","provider","model"}</code>. One request.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/chats</code></td><td>Your saved chats, newest first (up to 100).</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/chats/:id</code></td><td>One chat with its messages (the last 60 are kept).</td></tr>
+          <tr><td>DELETE</td><td><code>/api/v1/chats/:id</code></td><td>Delete a chat.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/arena/vote</code></td><td>Holders only. Body <code>{"compare_id","pick"}</code>, using the <code>compare_id</code> from <code>/api/v1/compare</code>. One vote per comparison, within 24 hours.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/arena</code></td><td>Public. Weekly (from Monday 00:00 UTC) and all-time leaderboards with wins, games and win rate.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/burn</code></td><td>Public. $HALC held by the dead address, total supply, share burned and recent burn transactions, read from Robinhood Chain every 10 minutes.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/stats</code></td><td>Public. Requests and active users today and over the last 7 days. Approximate counts.</td></tr>
+        </table></div>
       </section>
 
       <section id="errors">

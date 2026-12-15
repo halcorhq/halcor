@@ -1,0 +1,72 @@
+@title: Model Arena · Halcor
+@desc: Which AI model gives the best answers? $HALC holders compare models side by side in the Holder Studio and vote. Weekly and all-time leaderboards.
+@path: /arena
+---
+<style>
+.tabs{display:flex;gap:8px;margin-top:4px}
+.tab{font:500 14px var(--sans);padding:10px 16px;border-radius:999px;border:1px solid #e8dfcf;background:#fbf6ec;cursor:pointer;color:#17130e}
+.tab[aria-selected="true"]{background:#17130e;color:#fbf6ec;border-color:#17130e}
+.lb{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.lr{display:grid;grid-template-columns:42px 1fr auto;gap:12px;align-items:center;padding:14px 16px;border:1px solid #e8dfcf;border-radius:14px;background:#fffdf8}
+.lr .n{font:600 18px var(--mono);color:#6f6658}
+.lr:first-child{border-color:#ff8a4f;background:#fff1e6}
+.lr:first-child .n{color:#e0400c}
+.lr b{display:block;font-weight:500;font-size:17px;overflow-wrap:anywhere}
+.lr span{font:500 12px var(--mono);color:#6f6658}
+.lr .wr{text-align:right}
+.lr .wr b{font-size:22px}
+.meter{height:6px;border-radius:999px;background:#efe6d6;margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#ffc21a,#ff5a1f)}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Holder Studio · Model Arena</span>
+    <h1 style="margin-top:14px">Model <em>Arena</em></h1>
+    <p>$HALC holders run one prompt on up to 3 models in the Holder Studio, then vote for the best answer. This is how each model is doing.</p>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true" data-t="week">This week</button><button class="tab" role="tab" aria-selected="false" data-t="all">All time</button></div>
+      <span class="label" id="votes"></span>
+    </div>
+    <div class="lb" id="lb"><p style="color:#6f6658">Loading…</p></div>
+    <div class="row" style="margin-top:16px">
+      <a class="btn" href="/studio">Compare and vote in the Studio →</a>
+      <button class="mini" type="button" id="share">Share on X</button>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">How the score works</span>
+    <dl class="kv">
+      <dt>Win rate</dt><dd>Votes a model won, divided by the comparisons it was in that got a vote.</dd>
+      <dt>Who votes</dt><dd>Wallets holding 1,000,000 $HALC or more, once per comparison, within 24 hours.</dd>
+      <dt>Week</dt><dd>Starts Monday 00:00 UTC.</dd>
+      <dt>Caveat</dt><dd>Small samples swing a lot. Treat it as a community signal, not a benchmark.</dd>
+    </dl>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var data=null, tab='week';
+  function draw(){
+    if(!data) return;
+    var b=tab==='week'?data.week:data.all_time;
+    $('votes').textContent=b.votes+' vote'+(b.votes===1?'':'s')+(tab==='week'?' since '+data.week_start:'');
+    if(!b.leaderboard.length){ $('lb').innerHTML='<p style="color:#6f6658">No votes yet'+(tab==='week'?' this week':'')+'. Run a comparison in the Studio and pick the best answer to start the board.</p>'; return; }
+    $('lb').innerHTML=b.leaderboard.map(function(r,i){
+      return '<div class="lr"><span class="n">#'+(i+1)+'</span><div><b>'+esc(r.model)+'</b><span>'+esc(r.provider)+' · '+r.wins+' win'+(r.wins===1?'':'s')+' of '+r.games+'</span><div class="meter"><i style="width:'+r.win_rate+'%"></i></div></div><div class="wr"><b>'+r.win_rate+'%</b><span>win rate</span></div></div>';
+    }).join('');
+  }
+  document.querySelectorAll('.tab').forEach(function(t){ t.onclick=function(){ tab=t.dataset.t; document.querySelectorAll('.tab').forEach(function(x){ x.setAttribute('aria-selected',x===t?'true':'false'); }); draw(); }; });
+  fetch('/api/v1/arena').then(function(r){return r.json();}).then(function(d){ if(d.error) throw new Error(d.error.message); data=d; draw(); })
+    .catch(function(e){ $('lb').innerHTML='<p class="msg err">'+esc(e.message||'Could not reach the API.')+'</p>'; });
+  $('share').onclick=function(){
+    var b=data&&(tab==='week'?data.week:data.all_time), top=b&&b.leaderboard[0];
+    window.halcorShare(top?('Top model on the Halcor Model Arena '+(tab==='week'?'this week':'so far')+': '+top.model+' with a '+top.win_rate+'% win rate 🏆\n\nVoted by $HALC holders'):'The Halcor Model Arena: $HALC holders vote for the best AI answers 🏆','https://halcor.tech/arena');
+  };
+})();
+</script>
