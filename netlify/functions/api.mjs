@@ -834,6 +834,28 @@ async function rpcRaw(method, params) {
 }
 const fmtUnits = (raw, dec) => { const base = 10n ** BigInt(dec); const whole = raw / base, frac = raw % base;
   return whole.toString() + (frac ? "." + frac.toString().padStart(dec, "0").slice(0, 2).replace(/0+$/, "") : ""); };
+const BLOCKSCOUT = () => (env("BLOCKSCOUT_API") || "https://robinhoodchain.blockscout.com").replace(/\/$/, "");
+async function blockscoutBurns() {
+  const items = []; let params = null;
+  for (let page = 0; page < 4; page++) {
+    const q = new URLSearchParams({ type: "ERC-20", filter: "to", token: HALC_TOKEN(), ...(params || {}) });
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+    let j;
+    try {
+      const r = await fetch(`${BLOCKSCOUT()}/api/v2/addresses/${DEAD}/token-transfers?${q}`, { headers: { accept: "application/json" }, signal: ctl.signal });
+      if (!r.ok) throw new Error("blockscout " + r.status);
+      j = await r.json();
+    } finally { clearTimeout(t); }
+    for (const it of j?.items || []) {
+      if (String(it?.token?.address || it?.token?.address_hash || "").toLowerCase() !== HALC_TOKEN().toLowerCase()) continue;
+      const dec = Number(it?.total?.decimals ?? 18); const raw = BigInt(String(it?.total?.value || "0"));
+      items.push({ tx: it.transaction_hash || it.tx_hash, from: String(it?.from?.hash || "").toLowerCase(), amount: fmtUnits(raw, dec), amount_num: tokensOf(raw, dec), time: it.timestamp || null });
+    }
+    params = j?.next_page_params; if (!params) break;
+  }
+  if (!items.length && params === undefined) throw new Error("no data");
+  return { burns: items.slice(0, 25), count: items.length };
+}
 async function burnInfo() {
   const cached = await getJSON("burn/cache");
   if (cached && Date.now() - cached.at < 10 * 60 * 1000) return json(cached.data, 200, { "cache-control": "public, max-age=120" });
@@ -853,8 +875,12 @@ async function burnInfo() {
       }));
       burns = recent.map((l) => { const raw = BigInt(l.data === "0x" ? 0 : l.data);
         return { tx: l.transactionHash, from: "0x" + String(l.topics[1] || "").slice(-40), amount: fmtUnits(raw, dec), amount_num: tokensOf(raw, dec), time: blocks[l.blockNumber] ? new Date(blocks[l.blockNumber]).toISOString() : null }; });
-      data = { burn_count: Array.isArray(logs) ? logs.length : burns.length };
-    } catch { burnsOk = false; data = {}; }
+      data = { burn_count: Array.isArray(logs) ? logs.length : burns.length, burns_source: "rpc" };
+    } catch {
+      // Many RPCs refuse a log search over the whole chain. Fall back to the Blockscout explorer API.
+      try { const bs = await blockscoutBurns(); burns = bs.burns; data = { burn_count: bs.count, burns_source: "blockscout" }; }
+      catch { burnsOk = false; data = {}; }
+    }
     data = { ...data, token: HALC_TOKEN(), dead_address: DEAD, burned: fmtUnits(burned, dec), burned_num: tokensOf(burned, dec),
       total_supply: supply != null ? fmtUnits(supply, dec) : null,
       burned_pct: supply ? Number((burned * 100000000n) / supply) / 1000000 : null,
