@@ -856,9 +856,44 @@ async function blockscoutBurns() {
   if (!items.length && params === undefined) throw new Error("no data");
   return { burns: items.slice(0, 25), count: items.length };
 }
+// Scan Transfer logs to the dead address in block ranges, a few per refresh, and keep what was found.
+// New blocks are scanned forward; older blocks are scanned backward until block 0 (or BURN_FROM_BLOCK).
+async function scanBurns(dec) {
+  const st = (await getJSON("burn/scan")) || { lo: null, hi: null, step: 2000000, logs: [], times: {}, done: false };
+  const floor = parseInt(env("BURN_FROM_BLOCK") || "0", 10) || 0;
+  const latest = parseInt(await rpcRaw("eth_blockNumber", []), 16);
+  const deadTopic = "0x" + DEAD.slice(2).padStart(64, "0");
+  const seen = new Set(st.logs.map((l) => l.tx + ":" + l.i));
+  const getLogs = async (from, to) => {
+    const logs = await rpcRaw("eth_getLogs", [{ address: HALC_TOKEN(), fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16), topics: [TRANSFER_TOPIC, null, deadTopic] }]);
+    for (const l of logs || []) { const k = l.transactionHash + ":" + parseInt(l.logIndex || "0x0", 16); if (seen.has(k)) continue; seen.add(k);
+      st.logs.push({ tx: l.transactionHash, i: parseInt(l.logIndex || "0x0", 16), bn: parseInt(l.blockNumber, 16), from: "0x" + String(l.topics[1] || "").slice(-40), raw: (l.data === "0x" ? "0" : BigInt(l.data).toString()) }); }
+  };
+  if (st.hi == null) { st.hi = latest; st.lo = latest + 1; }
+  const started = Date.now(); let calls = 0, fails = 0;
+  while (calls < 14 && Date.now() - started < 6000 && fails < 6) {
+    let from, to, dir;
+    if (st.hi < latest) { from = st.hi + 1; to = Math.min(latest, st.hi + st.step); dir = "up"; }
+    else if (!st.done) { to = st.lo - 1; from = Math.max(floor, to - st.step + 1); dir = "down"; if (to < floor) { st.done = true; break; } }
+    else break;
+    calls++;
+    try { await getLogs(from, to); if (dir === "up") st.hi = to; else { st.lo = from; if (from <= floor) st.done = true; } if (fails === 0 && st.step < 2000000) st.step *= 2; }
+    catch { fails++; st.step = Math.max(500, Math.floor(st.step / 4)); if (st.step === 500 && fails > 3) break; }
+  }
+  st.logs.sort((a, b) => b.bn - a.bn || b.i - a.i);
+  const recent = st.logs.slice(0, 25);
+  await Promise.all([...new Set(recent.map((l) => l.bn))].filter((bn) => !st.times[bn]).map(async (bn) => {
+    try { const b = await rpcRaw("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); st.times[bn] = parseInt(b.timestamp, 16) * 1000; } catch {}
+  }));
+  const keep = new Set(recent.map((l) => String(l.bn))); for (const k of Object.keys(st.times)) if (!keep.has(k)) delete st.times[k];
+  await setJSON("burn/scan", st);
+  return { done: st.done, count: st.logs.length, burns: recent.map((l) => { const raw = BigInt(l.raw);
+    return { tx: l.tx, from: l.from, amount: fmtUnits(raw, dec), amount_num: tokensOf(raw, dec), time: st.times[l.bn] ? new Date(st.times[l.bn]).toISOString() : null }; }) };
+}
 async function burnInfo() {
   const cached = await getJSON("burn/cache");
-  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return json(cached.data, 200, { "cache-control": "public, max-age=120" });
+  const ttl = cached?.data?.scan_complete === false ? 60 * 1000 : 10 * 60 * 1000; // refresh faster while older blocks are still being read
+  if (cached && Date.now() - cached.at < ttl) return json(cached.data, 200, { "cache-control": "public, max-age=60" });
   let data;
   try {
     const dec = Number(await rpcCall("0x313ce567"));
@@ -866,18 +901,10 @@ async function burnInfo() {
     let supply = null; try { supply = await rpcCall("0x18160ddd"); } catch {}
     let burns = [], burnsOk = true;
     try {
-      const logs = await rpcRaw("eth_getLogs", [{ address: HALC_TOKEN(), fromBlock: env("BURN_FROM_BLOCK") || "0x0", toBlock: "latest",
-        topics: [TRANSFER_TOPIC, null, "0x" + DEAD.slice(2).padStart(64, "0")] }]);
-      const recent = (Array.isArray(logs) ? logs : []).slice(-25).reverse();
-      const blocks = {};
-      await Promise.all([...new Set(recent.map((l) => l.blockNumber))].map(async (bn) => {
-        try { const b = await rpcRaw("eth_getBlockByNumber", [bn, false]); blocks[bn] = parseInt(b.timestamp, 16) * 1000; } catch {}
-      }));
-      burns = recent.map((l) => { const raw = BigInt(l.data === "0x" ? 0 : l.data);
-        return { tx: l.transactionHash, from: "0x" + String(l.topics[1] || "").slice(-40), amount: fmtUnits(raw, dec), amount_num: tokensOf(raw, dec), time: blocks[l.blockNumber] ? new Date(blocks[l.blockNumber]).toISOString() : null }; });
-      data = { burn_count: Array.isArray(logs) ? logs.length : burns.length, burns_source: "rpc" };
+      const sc = await scanBurns(dec);
+      burns = sc.burns; data = { burn_count: sc.count, burns_source: "rpc", scan_complete: sc.done };
+      if (!sc.count && !sc.done) throw new Error("nothing yet");
     } catch {
-      // Many RPCs refuse a log search over the whole chain. Fall back to the Blockscout explorer API.
       try { const bs = await blockscoutBurns(); burns = bs.burns; data = { burn_count: bs.count, burns_source: "blockscout" }; }
       catch { burnsOk = false; data = {}; }
     }
