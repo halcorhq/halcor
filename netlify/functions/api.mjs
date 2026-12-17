@@ -77,7 +77,7 @@ const modelFor = (p) => env(PROVIDERS[p].model) || PROVIDERS[p].fallbackModel;
 // Studio compare: Netlify stops functions at about 10 s; Cloudflare has no such wall-clock cap, so slow thinking models get 20 s there.
 const compareTimeout = () => parseInt(env("COMPARE_TIMEOUT_MS") || "", 10) || (globalThis.__HALCOR_ENV__ ? 20000 : 8500);
 // Backup models tried in order when the main one is busy or retired (override with e.g. GEMINI_FALLBACK_MODELS="a,b").
-const DEFAULT_BACKUPS = { gemini: ["gemini-flash-lite-latest", "gemini-flash-latest"], groq: ["llama-3.1-8b-instant", "openai/gpt-oss-20b"], openai: [], anthropic: [] };
+const DEFAULT_BACKUPS = { gemini: ["gemini-flash-lite-latest", "gemini-flash-latest"], groq: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"], openai: [], anthropic: [] };
 const fallbackModels = (p) => {
   const v = env(p.toUpperCase() + "_FALLBACK_MODELS");
   return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : DEFAULT_BACKUPS[p];
@@ -707,9 +707,14 @@ async function walletLogin(req) {
 
 // ---------- Holder Studio: compare models, ask your documents (holders only) ----------
 const DOCS_MAX_CHARS = () => Math.max(2000, parseInt(env("DOCS_MAX_CHARS") || "40000", 10) || 40000);
+// Models the provider reported as gone (404) are hidden for a day, so retired models stop showing up in pickers.
+let DEAD_MODELS = {};
+async function loadDeadModels() { try { DEAD_MODELS = (await getJSON("models/dead")) || {}; } catch { DEAD_MODELS = {}; } }
+async function markDead(id) { try { const d = (await getJSON("models/dead")) || {}; d[id] = Date.now(); await setJSON("models/dead", d); DEAD_MODELS = d; } catch {} }
+const isDead = (id) => DEAD_MODELS[id] && Date.now() - DEAD_MODELS[id] < 24 * 3600 * 1000;
 function modelOptions() {
   // Main model of every provider first, then their backups, so the default three span providers.
-  const out = [], add = (p, m) => { if (!out.some((o) => o.id === `${p}:${m}`)) out.push({ id: `${p}:${m}`, provider: p, model: m }); };
+  const out = [], add = (p, m) => { if (!isDead(`${p}:${m}`) && !out.some((o) => o.id === `${p}:${m}`)) out.push({ id: `${p}:${m}`, provider: p, model: m }); };
   for (const p of configured()) add(p, modelFor(p));
   for (const p of configured()) for (const m of fallbackModels(p)) add(p, m);
   return out;
@@ -758,6 +763,7 @@ async function compare(req) {
       return { id: o.id, provider: o.provider, model: o.model, ok: true, output: out.text, latency_ms: Date.now() - t0, tokens: out.tokens || {} };
     } catch (e) {
       const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+      if (e?.status === 404) await markDead(o.id);
       return { id: o.id, provider: o.provider, model: o.model, ok: false, error: timedOut ? `Took longer than ${compareTimeout() / 1000} seconds.` : `Busy or unavailable (${e?.status || 500}).`, latency_ms: Date.now() - t0 };
     }
   }));
@@ -930,51 +936,247 @@ async function chatGet(req, id) {
   const a = await authKey(req); if (a.error) return a.error;
   const c = /^[0-9a-f]{18}$/.test(id) ? await getJSON(`chat/${a.hash}/${id}`) : null;
   if (!c || c.deleted) return fail(404, "not_found", "This chat does not exist.");
-  return json(c);
+  // Page text stays on the server; the app only needs the link and title.
+  return json({ ...c, messages: c.messages.map((m) => (m.links ? { ...m, links: m.links.map(({ url, ok, title, error }) => ({ url, ok, title, error })) } : m)) });
 }
 async function chatDelete(req, id) {
   const a = await authKey(req); if (a.error) return a.error;
   const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((c) => c.id !== id);
   await setJSON(`chats/${a.hash}`, list);
-  await setJSON(`chat/${a.hash}/${id}`, { deleted: true });
+  if (/^[0-9a-f]{18}$/.test(id)) await wipeChat(a.hash, id);
   return json({ ok: true });
 }
+async function wipeChat(hash, id) { // removes the chat and the pictures sent in it
+  const c = await getJSON(`chat/${hash}/${id}`);
+  for (const m of c?.messages || []) for (const im of m.images || []) await setJSON(`img/${hash}/${im.id}`, { deleted: true });
+  await setJSON(`chat/${hash}/${id}`, { deleted: true });
+}
+// Chat extras: images (sent to Gemini), web links read on the server, streaming, edit and regenerate.
+const CHAT_IMG_MAX = 3, CHAT_IMG_BYTES = 1_600_000, LINK_MAX_CHARS = 12000;
+const chatStreamMs = () => parseInt(env("CHAT_STREAM_MS") || "", 10) || 25000;
+function cleanImages(list) {
+  if (!Array.isArray(list)) return { images: [] };
+  if (list.length > CHAT_IMG_MAX) return { err: `Send up to ${CHAT_IMG_MAX} images per message.` };
+  const out = [];
+  for (const im of list) {
+    const m = String(im?.data || "").match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return { err: "Images must be JPEG, PNG, WebP or GIF." };
+    if (m[2].length > CHAT_IMG_BYTES) return { err: "One image is too large. Use a smaller picture (under about 1 MB)." };
+    out.push({ mime: m[1], data: m[2], name: str(im?.name, 80) || "image" });
+  }
+  return { images: out };
+}
+// Links: only public http(s) pages; private networks and local names are refused.
+function safeUrl(u) {
+  let x; try { x = new URL(u); } catch { return null; }
+  if (!/^https?:$/.test(x.protocol) || x.username || x.password) return null;
+  const h = x.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h.includes(".") || /(^|\.)(localhost|local|internal|home|lan|intranet)$/.test(h)) return null;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) { const [a, b] = h.split(".").map(Number);
+    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) return null; }
+  if (h.includes(":")) return null; // no raw IPv6 hosts
+  if (x.port && !["80", "443"].includes(x.port)) return null;
+  return x.toString();
+}
+const findUrls = (text) => [...new Set((String(text).match(/https?:\/\/[^\s<>"'`)\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 2);
+function pageText(html) {
+  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/\s+/g, " ").trim();
+  const desc = html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)/i)?.[1] || "";
+  let body = html.replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  const main = body.match(/<(article|main)[\s\S]*?<\/\1>/i)?.[0]; if (main && main.length > 800) body = main;
+  const text = body.replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  return { title: decodeEntities(title), text: (desc ? decodeEntities(desc) + "\n" : "") + text };
+}
+const decodeEntities = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+async function readLinks(text) {
+  return Promise.all(findUrls(text).map(async (raw) => {
+    const url = safeUrl(raw);
+    if (!url) return { url: raw, ok: false, error: "This address can't be opened." };
+    try {
+      let r, target = url;
+      for (let hop = 0; hop < 3; hop++) { // follow a few redirects, checking each address
+        r = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(4000), headers: { "user-agent": "Mozilla/5.0 (compatible; HalcorBot/1.0; +https://halcor.tech)", accept: "text/html,text/plain;q=0.9,*/*;q=0.5" } });
+        if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { target = safeUrl(new URL(r.headers.get("location"), target).toString()); if (!target) throw new Error("blocked"); continue; }
+        break;
+      }
+      if (!r.ok) return { url, ok: false, error: `The page answered ${r.status}.` };
+      const type = r.headers.get("content-type") || "";
+      if (!/text\/html|text\/plain|application\/xhtml/i.test(type)) return { url, ok: false, error: "Only web pages and plain text can be read." };
+      const raw2 = (await r.text()).slice(0, 1_500_000);
+      const { title, text: t } = /text\/plain/i.test(type) ? { title: "", text: raw2 } : pageText(raw2);
+      if (t.length < 80) return { url, ok: false, title, error: "The page had no readable text (it may need JavaScript or a login)." };
+      return { url, ok: true, title: title.slice(0, 160), text: t.slice(0, LINK_MAX_CHARS) };
+    } catch (e) { return { url, ok: false, error: e?.name === "TimeoutError" ? "The page took too long to load." : "The page could not be opened." }; }
+  }));
+}
+// Streamed calls: Groq/OpenAI send SSE "data:" chunks; Gemini sends SSE from :streamGenerateContent?alt=sse.
+async function* sseLines(res) {
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+  for (;;) { const { value, done } = await reader.read(); if (done) break; buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith("data:")) yield line.slice(5).trim(); } }
+  if (buf.trim().startsWith("data:")) yield buf.trim().slice(5).trim();
+}
+async function streamProvider(provider, model, { system, messages, maxTokens, signal }, onDelta) {
+  const key = env(PROVIDERS[provider].env);
+  let r;
+  if (provider === "gemini") {
+    const level = (env("GEMINI_THINKING_LEVEL") || "low").toLowerCase();
+    const mk = (thinking) => { const generationConfig = { maxOutputTokens: maxTokens }; if (thinking && level !== "off") generationConfig.thinkingConfig = { thinkingLevel: level };
+      const body = { contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content || " " }, ...(m.images || []).map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } }))] })), generationConfig };
+      if (system) body.systemInstruction = { parts: [{ text: system }] }; return body; };
+    const url = `${baseFor("gemini")}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+    const go = (thinking) => fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(mk(thinking)), signal });
+    r = await go(true);
+    if (r.status === 400) { const t = await r.text(); if (/think/i.test(t)) r = await go(false); else throw providerError(400, t.slice(0, 200)); }
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw providerError(r.status, d?.error?.message); }
+    let text = "";
+    for await (const line of sseLines(r)) { let d; try { d = JSON.parse(line); } catch { continue; }
+      const t = (d.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+      if (t) { text += t; onDelta(t); } }
+    return { text };
+  }
+  if (provider === "groq" || provider === "openai") {
+    if (messages.some((m) => m.images?.length)) throw providerError(400, "This model can't read images.");
+    const body = { model, stream: true, messages: [...(system ? [{ role: "system", content: system }] : []), ...messages.map((m) => ({ role: m.role, content: m.content }))] };
+    if (provider === "openai") body.max_completion_tokens = maxTokens; else body.max_tokens = maxTokens;
+    r = await fetch(`${baseFor(provider)}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body), signal });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw providerError(r.status, d?.error?.message); }
+    if (/application\/json/i.test(r.headers.get("content-type") || "")) { // a gateway that ignores stream: true
+      const d = await r.json().catch(() => ({})); const t = d.choices?.[0]?.message?.content || ""; if (t) onDelta(t); return { text: t }; }
+    let text = "";
+    for await (const line of sseLines(r)) { if (line === "[DONE]") break; let d; try { d = JSON.parse(line); } catch { continue; }
+      const t = d.choices?.[0]?.delta?.content; if (t) { text += t; onDelta(t); } }
+    return { text };
+  }
+  // Providers without streaming here: answer in one piece.
+  const out = await callProvider(provider, model, { system, messages: messages.map((m) => ({ role: m.role, content: m.content })), maxTokens, signal });
+  if (out.text) onDelta(out.text);
+  return { text: out.text };
+}
+const CHAT_SYSTEM = "You are Halcor, a helpful, accurate AI assistant. Answer in the language of the user's last message. Use Markdown when it helps: short headings, bullet or numbered lists, tables, and fenced code blocks with a language tag. Keep answers focused; no filler. When the user shares web pages, base your answer on the PAGE CONTENT given to you, say when it does not cover the question, and never invent what a page says. When the user sends images, look at them carefully and describe only what is visible.";
 async function chatSend(req) {
   const a = await authKey(req); if (a.error) return a.error;
+  await loadDeadModels();
   const body = await readBody(req);
-  const text = str(body?.message, 8000) || "";
-  if (text.length < 1) return fail(400, "missing_input", "Type a message.");
   let id = /^[0-9a-f]{18}$/.test(String(body?.id || "")) ? String(body.id) : null;
   let c = id ? await getJSON(`chat/${a.hash}/${id}`) : null;
   if (id && (!c || c.deleted)) return fail(404, "not_found", "This chat does not exist.");
-  if (!c) { id = newId(); c = { id, title: text.replace(/\s+/g, " ").slice(0, 60), created_at: new Date().toISOString(), messages: [] }; }
+  // Edit or regenerate: start again from one of the user's earlier messages.
+  let base = c ? c.messages : [], reuse = null;
+  if (c && body?.truncate_at !== undefined && body?.truncate_at !== null) {
+    const at = parseInt(body.truncate_at, 10);
+    if (!(at >= 0 && at < base.length) || base[at].role !== "user") return fail(400, "bad_index", "That message can't be edited.");
+    if (body?.regenerate) reuse = base[at];
+    base = base.slice(0, at);
+  }
+  const text = reuse ? reuse.content : str(body?.message, 8000) || "";
+  const ci = reuse ? { images: [] } : cleanImages(body?.images);
+  if (ci.err) return fail(400, "bad_image", ci.err);
+  if (text.length < 1 && !ci.images.length && !(reuse?.images?.length)) return fail(400, "missing_input", "Type a message.");
+  if (!c) { id = newId(); c = { id, title: (text || "Image").replace(/\s+/g, " ").slice(0, 60), created_at: new Date().toISOString(), messages: [] }; }
   const s = await spend(a.hash, 1); if (s.error) return s.error;
-  const history = [...c.messages, { role: "user", content: text }];
-  // Send the most recent turns that fit in about 24,000 characters.
+
+  // Save new images on their own so chats stay light; the message keeps only their ids.
+  const imgRefs = reuse ? reuse.images || [] : [];
+  for (const im of ci.images) { const iid = newId(); await setJSON(`img/${a.hash}/${iid}`, { mime: im.mime, data: im.data }); imgRefs.push({ id: iid, mime: im.mime, name: im.name }); }
+  const links = reuse?.links ? reuse.links : await readLinks(text);
+  const userMsg = { role: "user", content: text, at: new Date().toISOString(), ...(imgRefs.length ? { images: imgRefs } : {}), ...(links.length ? { links } : {}) };
+  const history = [...base, userMsg];
+
+  // Context: recent turns within about 24,000 characters; page text and pictures only for the latest few turns.
   const ctx = []; let chars = 0;
-  for (let i = history.length - 1; i >= 0 && ctx.length < 20; i--) { chars += history[i].content.length; if (chars > 24000 && ctx.length) break; ctx.unshift({ role: history[i].role, content: history[i].content }); }
-  const system = "You are Halcor, a concise and accurate AI assistant. Answer in the language of the user's last message.";
-  let out = null;
-  const opt = modelOptions().find((o) => o.id === String(body?.model || ""));
-  if (opt) {
-    try { const r = await callProvider(opt.provider, opt.model, { system, messages: ctx, maxTokens: 1200, signal: AbortSignal.timeout(8000) });
-      out = { text: r.text, provider: opt.provider, model: opt.model }; } catch {}
+  for (let i = history.length - 1; i >= 0 && ctx.length < 20; i--) {
+    const m = history[i], recent = history.length - i <= 6;
+    let content = m.content || "";
+    if (m.role === "user" && m.links?.length) content += m.links.map((l) => l.ok && recent ? `\n\n[PAGE CONTENT from ${l.url}${l.title ? ` — ${l.title}` : ""}]\n${l.text}\n[END PAGE]` : `\n\n[Link: ${l.url}${l.ok ? "" : ` — could not be read: ${l.error}`}]`).join("");
+    if (m.role === "user" && m.images?.length && !recent) content += `\n[${m.images.length} image(s) sent earlier]`;
+    chars += content.length; if (chars > 40000 && ctx.length) break;
+    const entry = { role: m.role, content };
+    if (m.role === "user" && m.images?.length && recent) entry.images = (await Promise.all(m.images.map((r) => getJSON(`img/${a.hash}/${r.id}`)))).filter(Boolean);
+    ctx.unshift(entry);
   }
-  if (!out) {
-    const r = await runModels({ system, messages: ctx, maxTokens: 1200, preferred: env("DEFAULT_PROVIDER") || "groq" });
-    if (r.error) { await s.refund(1); return r.error; }
-    if (r.failed) { await s.refund(1); return fail(502, "provider_error", "The models are busy right now. Try again in a few seconds."); }
-    out = r;
+  const hasImages = ctx.some((m) => m.images?.length);
+  // Which models to try: the one picked (if it can do the job), then the usual chain. Images need Gemini.
+  const opts = modelOptions();
+  let picked = opts.find((o) => o.id === String(body?.model || ""));
+  const chain = [];
+  if (picked && !(hasImages && picked.provider !== "gemini")) chain.push(picked);
+  const pref = hasImages ? "gemini" : (env("DEFAULT_PROVIDER") || "groq").toLowerCase();
+  const provs = configured(); const order = provs.includes(pref) ? [pref, ...provs.filter((p) => p !== pref)] : provs;
+  for (const p of order) {
+    if (hasImages && p !== "gemini") continue;
+    for (const m of [modelFor(p), ...fallbackModels(p)]) {
+      const o = { id: `${p}:${m}`, provider: p, model: m };
+      if (isDead(o.id) || /gemini-3/i.test(m) || chain.some((x) => x.id === o.id)) continue; // gemini-3 thinks too long for chat unless picked
+      chain.push(o);
+    }
   }
-  const now = new Date().toISOString();
-  c.messages = [...history, { role: "assistant", content: out.text, model: `${out.provider}:${out.model}`, at: now }].slice(-CHAT_MSGS);
-  c.updated_at = now;
-  await setJSON(`chat/${a.hash}/${id}`, c);
-  const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((x) => x.id !== id);
-  list.unshift({ id, title: c.title, updated_at: now, messages: c.messages.length });
-  for (const old of list.slice(CHAT_MAX)) await setJSON(`chat/${a.hash}/${old.id}`, { deleted: true });
-  await setJSON(`chats/${a.hash}`, list.slice(0, CHAT_MAX));
-  return json({ id, title: c.title, reply: out.text, provider: out.provider, model: out.model, usage: { requests_today: s.used + 1, daily_limit: s.limit } });
+  if (!chain.length) { await s.refund(1); return fail(hasImages ? 400 : 503, hasImages ? "no_vision" : "no_provider", hasImages ? "Reading images needs a Gemini model, and none is set up on the server." : "No AI provider is configured on the server yet."); }
+  const notes = [];
+  if (hasImages && picked && picked.provider !== "gemini") notes.push("Images are read by Gemini, so this answer uses Gemini.");
+
+  const started = Date.now(), deadline = started + chatStreamMs(), stopper = new AbortController();
+  async function answer(onDelta) {
+    let got = "";
+    for (const o of chain.slice(0, 4)) {
+      const left = deadline - Date.now(); if (left < 1500 || stopper.signal.aborted) break;
+      const t = AbortSignal.timeout(left - 300);
+      const signal = AbortSignal.any ? AbortSignal.any([t, stopper.signal]) : t;
+      try {
+        const out = await streamProvider(o.provider, o.model, { system: CHAT_SYSTEM, messages: ctx, maxTokens: 2000, signal }, (x) => { got += x; onDelta(x); });
+        return { provider: o.provider, model: o.model, text: out.text, cut: false };
+      } catch (e) {
+        if (e?.status === 404) await markDead(o.id);
+        if (got) return { provider: o.provider, model: o.model, text: got, cut: !stopper.signal.aborted, stopped: stopper.signal.aborted }; // part of an answer was shown: keep it
+        if (stopper.signal.aborted) return null;
+      }
+    }
+    return null;
+  }
+  async function save(out) {
+    const now = new Date().toISOString();
+    c.messages = [...history, { role: "assistant", content: out.text + (out.cut ? "\n\n_(The answer was cut off. Ask me to continue.)_" : out.stopped ? "\n\n_(Stopped.)_" : ""), model: `${out.provider}:${out.model}`, at: now }].slice(-CHAT_MSGS);
+    c.updated_at = now;
+    await setJSON(`chat/${a.hash}/${id}`, c);
+    const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((x) => x.id !== id);
+    list.unshift({ id, title: c.title, updated_at: now, messages: c.messages.length });
+    for (const old of list.slice(CHAT_MAX)) await wipeChat(a.hash, old.id);
+    await setJSON(`chats/${a.hash}`, list.slice(0, CHAT_MAX));
+    return { id, title: c.title, provider: out.provider, model: out.model, cut: out.cut, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes, message_count: c.messages.length, usage: { requests_today: s.used + 1, daily_limit: s.limit } };
+  }
+
+  if (body?.stream) {
+    const enc = new TextEncoder();
+    const streamBody = new ReadableStream({
+      async start(ctrl) {
+        const send = (o) => { if (!stopper.signal.aborted) try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`)); } catch {} };
+        try {
+          send({ type: "start", id, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes });
+          const out = await answer((t) => send({ type: "delta", text: t }));
+          if (!out) { await s.refund(1); send({ type: "error", code: "provider_error", message: "The models are busy right now. Try again in a few seconds." }); }
+          else if (out.stopped && !out.text) { await s.refund(1); }
+          else send({ type: "done", ...(await save(out)) });
+        } catch { try { send({ type: "error", code: "server_error", message: "Something went wrong. Try again." }); } catch {} }
+        try { ctrl.close(); } catch {}
+      },
+      cancel() { stopper.abort(); }, // the reader went away (Stop button or closed tab): stop the model and save what was written
+    });
+    return new Response(streamBody, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", ...CORS } });
+  }
+  const out = await answer(() => {});
+  if (!out) { await s.refund(1); return fail(502, "provider_error", "The models are busy right now. Try again in a few seconds."); }
+  const meta = await save(out);
+  return json({ ...meta, reply: c.messages[c.messages.length - 1].content });
+}
+async function chatImage(req, id, iid) {
+  const a = await authKey(req); if (a.error) return a.error;
+  if (!/^[0-9a-f]{18}$/.test(iid)) return fail(404, "not_found", "Image not found.");
+  const im = await getJSON(`img/${a.hash}/${iid}`);
+  if (!im?.data) return fail(404, "not_found", "Image not found.");
+  const bin = Uint8Array.from(atob(im.data), (ch) => ch.charCodeAt(0));
+  return new Response(bin, { status: 200, headers: { "content-type": im.mime, "cache-control": "private, max-age=86400", ...CORS } });
 }
 
 // ---------- Model Arena: holders vote for the best answer in Compare; weekly and all-time boards ----------
@@ -1209,6 +1411,7 @@ export default async (req, ctx) => {
     if (path === "/api/v1/arena/vote" && req.method === "POST") return await arenaVote(req);
     if (path === "/api/v1/chats" && req.method === "GET") return await chatList(req);
     if (path === "/api/v1/chats/send" && req.method === "POST") return await chatSend(req);
+    { const m = path.match(/^\/api\/v1\/chats\/([0-9a-f]{18})\/img\/([0-9a-f]{18})$/); if (m && req.method === "GET") return await chatImage(req, m[1], m[2]); }
     if (path.startsWith("/api/v1/chats/") && req.method === "GET") return await chatGet(req, path.slice("/api/v1/chats/".length));
     if (path.startsWith("/api/v1/chats/") && req.method === "DELETE") return await chatDelete(req, path.slice("/api/v1/chats/".length));
     if (path === "/api/v1/contact" && req.method === "POST") return await contact(req, ctx);
@@ -1218,8 +1421,8 @@ export default async (req, ctx) => {
     if (path === "/api/v1/holder/challenge" && req.method === "POST") return await holderChallenge(req);
     if (path === "/api/v1/holder/verify" && req.method === "POST") return await holderVerify(req);
     if (path === "/api/v1/holder/unlink" && req.method === "POST") return await holderUnlink(req);
-    if (path === "/api/v1/studio/models" && req.method === "GET") return await studioModels(req);
-    if (path === "/api/v1/compare" && req.method === "POST") return await compare(req);
+    if (path === "/api/v1/studio/models" && req.method === "GET") { await loadDeadModels(); return await studioModels(req); }
+    if (path === "/api/v1/compare" && req.method === "POST") { await loadDeadModels(); return await compare(req); }
     if (path === "/api/v1/docs/ask" && req.method === "POST") return await docsAsk(req);
     if (path === "/api/status" && req.method === "GET") return await status();
     if (path === "/api/tool" && req.method === "POST") return await toolFree(req, ctx);
