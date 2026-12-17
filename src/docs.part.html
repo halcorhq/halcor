@@ -152,7 +152,8 @@ console.log(data.output);</pre>
         <p>Saved chats need a key (a wallet sign-in gives you one). The Arena, burn tracker and stats are public.</p>
         <div class="tw"><table>
           <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
-          <tr><td>POST</td><td><code>/api/v1/chats/send</code></td><td>Body <code>{"message", "id"?, "model"?}</code>. Leave out <code>id</code> to start a chat. Returns <code>{"id","title","reply","provider","model"}</code>. One request.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/chats/send</code></td><td>Body <code>{"message", "id"?, "model"?, "images"?, "stream"?, "truncate_at"?, "regenerate"?}</code>. Leave out <code>id</code> to start a chat. <code>images</code>: up to 3 <code>{"data": "data:image/jpeg;base64,…"}</code>, read by a Gemini model. Links in the message are opened and read on the server. <code>"stream": true</code> returns Server-Sent Events: <code>start</code>, <code>delta</code> (text pieces), then <code>done</code> or <code>error</code>. <code>truncate_at</code> (index of one of your messages) replaces everything from that message on; add <code>"regenerate": true</code> to answer the same message again. Without streaming it returns <code>{"id","title","reply","provider","model","links"}</code>. One request.</td></tr>
+          <tr><td>GET</td><td><code>/api/v1/chats/:id/img/:image_id</code></td><td>An image you sent in a chat. Needs the same key.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/chats</code></td><td>Your saved chats, newest first (up to 100).</td></tr>
           <tr><td>GET</td><td><code>/api/v1/chats/:id</code></td><td>One chat with its messages (the last 60 are kept).</td></tr>
           <tr><td>DELETE</td><td><code>/api/v1/chats/:id</code></td><td>Delete a chat.</td></tr>
