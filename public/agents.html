@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbf6ec">
+<title>Agents · Halcor</title>
+<meta name="description" content="Build your own AI agent in a minute: give it a name, a job and instructions, then chat with it on Halcor. Share it in the public gallery or keep it private.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Halcor">
+<meta property="og:title" content="Agents · Halcor">
+<meta property="og:description" content="Build your own AI agent in a minute: give it a name, a job and instructions, then chat with it on Halcor. Share it in the public gallery or keep it private.">
+<meta property="og:image" content="https://halcor.tech/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@halcorHQ">
+<meta name="twitter:image" content="https://halcor.tech/og.jpg">
+<link rel="icon" type="image/png" href="/mark.png">
+<link rel="alternate" type="application/rss+xml" title="Halcor changelog" href="https://halcor.tech/changelog.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kv.css">
+<script src="/wallet.js" defer></script>
+<style>
+.atabs{display:flex;gap:8px;flex-wrap:wrap}
+.atab{font:500 14px var(--sans);padding:10px 16px;border-radius:999px;border:1px solid #e8dfcf;background:#fbf6ec;cursor:pointer;color:#17130e}
+.atab[aria-selected="true"]{background:#17130e;color:#fbf6ec;border-color:#17130e}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
+.ag{border:1px solid #e8dfcf;border-radius:16px;background:#fffdf8;padding:18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ag .hd{display:flex;gap:12px;align-items:center;min-width:0}
+.ag .em{width:46px;height:46px;flex:none;border-radius:12px;background:#f4ecdd;display:flex;align-items:center;justify-content:center;font-size:24px}
+.ag b{font-weight:500;font-size:17px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag .by{font:500 11.5px var(--mono);color:#a89c88}
+.ag p{margin:0;font-size:14.5px;line-height:1.5;color:#4d463c;overflow-wrap:anywhere}
+.ag .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.ag .acts a,.ag .acts button{font-size:13px}
+.tag{font:500 11px var(--mono);letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:#f4ecdd;color:#6f6658}
+.tag.hid{background:#fde8e1;color:#b4380c}
+.empty2{padding:30px 10px;text-align:center;color:#a89c88;font-size:15px}
+.form{display:grid;gap:14px;margin-top:6px}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:#4d463c}
+.form small{color:#a89c88;font-size:12px}
+.emojis{display:flex;gap:6px;flex-wrap:wrap}
+.emojis button{width:42px;height:42px;border-radius:10px;border:1px solid #e8dfcf;background:#fffdf8;font-size:20px;cursor:pointer;padding:0}
+.emojis button[aria-pressed="true"]{border-color:#17130e;background:#f4ecdd}
+.chk{flex-direction:row!important;align-items:center;gap:10px!important}
+.chk input{width:20px;height:20px;flex:none}
+.detail{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.detail .em{width:72px;height:72px;font-size:38px;border-radius:18px;background:#f4ecdd;display:flex;align-items:center;justify-content:center;flex:none}
+.starter{display:block;width:100%;text-align:left;font:400 15px var(--sans);padding:12px 14px;border-radius:12px;border:1px solid #e8dfcf;background:#fffdf8;color:#17130e;cursor:pointer;text-decoration:none}
+.searchrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:12px}
+.searchrow input{max-width:320px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/" aria-label="Halcor home"><img src="/mark.png" alt=""><b>HALCOR</b></a><nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/scope">Scope</a><a href="/readiness">Readiness</a><a href="/roi">ROI</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/chat">Chat</a><a href="/agents" aria-current="page">Agents</a><a href="/holders">Holders</a><a href="/studio">Studio</a><a href="/arena">Arena</a><a href="/burn">Burn</a><a href="/status">Status</a></nav><a class="wbtn" href="/holders" data-wallet-btn>Connect wallet</a></div></header>
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Halcor Agents</span>
+    <h1 style="margin-top:14px">Build your own <em>AI agent</em>.</h1>
+    <p>Give it a name, a job and a few lines of instructions. Then chat with it on Halcor, keep it private, or share it in the public gallery for anyone to use.</p>
+  </div>
+
+  <!-- One agent (opened with ?id=…) -->
+  <div class="panel" id="one" style="display:none"></div>
+
+  <div class="panel" id="lists">
+    <div class="atabs" role="tablist">
+      <button class="atab" role="tab" aria-selected="true" data-t="gallery">Gallery</button>
+      <button class="atab" role="tab" aria-selected="false" data-t="mine">My agents</button>
+      <button class="atab" role="tab" aria-selected="false" data-t="new">+ Create agent</button>
+    </div>
+
+    <div id="t-gallery">
+      <div class="searchrow">
+        <input id="q" placeholder="Search agents…" aria-label="Search agents">
+        <div class="atabs"><button class="atab" data-s="popular" aria-selected="true">Popular</button><button class="atab" data-s="new" aria-selected="false">New</button></div>
+      </div>
+      <div class="agrid" id="gallery"></div>
+    </div>
+
+    <div id="t-mine" style="display:none">
+      <div id="mgate" style="margin-top:14px">
+        <p style="font-size:15.5px;color:#4d463c;margin:0">Connect your wallet to see and edit your agents. Any wallet works.</p>
+        <button class="btn" type="button" data-connect style="margin-top:12px">Connect wallet</button>
+      </div>
+      <div class="agrid" id="mine"></div>
+      <p style="font-size:12.5px;color:#a89c88;margin:12px 2px 0" id="mcount"></p>
+    </div>
+
+    <div id="t-new" style="display:none">
+      <div id="ngate" style="margin-top:14px">
+        <p style="font-size:15.5px;color:#4d463c;margin:0">Connect your wallet to create an agent. Any wallet works, and making agents is free.</p>
+        <button class="btn" type="button" data-connect style="margin-top:12px">Connect wallet</button>
+      </div>
+      <form class="form" id="af" style="display:none;margin-top:16px">
+        <b id="ftitle" style="font-weight:500;font-size:18px">Create an agent</b>
+        <div><span style="font-size:13.5px;color:#4d463c">Icon</span><div class="emojis" id="emojis" style="margin-top:6px"></div></div>
+        <label>Name<input id="f-name" maxlength="40" placeholder="Tweet Writer" required></label>
+        <label>Short description<input id="f-desc" maxlength="200" placeholder="Writes punchy tweets for crypto projects"><small>Shown in the gallery. Up to 200 characters.</small></label>
+        <label>Instructions<textarea id="f-ins" rows="7" maxlength="4000" placeholder="You write tweets for crypto projects. Keep every tweet under 280 characters, start with a strong hook, no hashtags, end with one emoji. Ask what the project does if I don't say." required></textarea><small>What it does, how it talks, what to avoid. Others can use a public agent but can't read its instructions.</small></label>
+        <label>Conversation starters <small>Up to 4, one per line. Shown as buttons when a chat starts.</small><textarea id="f-start" rows="3" placeholder="Write a GM tweet&#10;Announce our new feature"></textarea></label>
+        <label>Model<select id="f-model"><option value="">Auto (fastest available)</option></select></label>
+        <label class="chk"><input type="checkbox" id="f-pub"> <span>Show in the public gallery so anyone can chat with it</span></label>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit" id="f-save">Save agent</button>
+          <button class="mini" type="button" id="f-cancel" style="display:none">Cancel editing</button>
+        </div>
+        <p class="msg" id="fmsg"></p>
+      </form>
+    </div>
+    <p class="msg" id="amsg" style="margin-top:10px"></p>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">Good to know</span>
+    <ul style="margin:10px 0 0;padding-left:20px;font-size:15px;line-height:1.7;color:#4d463c">
+      <li>Chatting with an agent works like normal Halcor Chat: one request per message, 50 a day or 500 for $HALC holders.</li>
+      <li>Agents follow Halcor's own rules first. Their instructions can't unlock anything else.</li>
+      <li>Public agents show your wallet as a short address (like 0x20af…4acc). Up to 20 agents per wallet.</li>
+      <li>See an agent that breaks the rules? Use Report on its page.</li>
+    </ul>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var EMOJI=["🤖","🦅","🧠","📈","✍️","💻","📚","🔍","🎨","⚖️","🩺","🌱","🎯","🛠️","💬","🚀"];
+  var HW=function(){ return window.HalcorWallet; };
+  var key=function(){ return HW()&&HW().address()?HW().key():''; };
+  var tab='gallery', sort='popular', mine=[], editing=null, emoji='🤖', qt=0;
+  function api(path,opt){ opt=opt||{}; var k=key(); opt.headers=Object.assign({},k?{'Authorization':'Bearer '+k}:{},opt.body?{'Content-Type':'application/json'}:{});
+    return fetch(path,opt).then(function(r){ return r.json().then(function(d){ if(d&&d.error){ var e=new Error(d.error.message); e.code=d.error.code; throw e; } return d; }); }); }
+  function say(el,t,err){ el.className='msg'+(err?' err':''); el.textContent=t||''; }
+  function card(a,own){
+    var link='/agents?id='+a.id, chat='/chat?agent='+a.id;
+    return '<div class="ag"><div class="hd"><span class="em">'+esc(a.emoji)+'</span><div style="min-width:0"><b>'+esc(a.name)+'</b><span class="by">'+(own?(a.hidden?'<span class="tag hid">Hidden by moderators</span>':a.public?'<span class="tag">Public</span>':'<span class="tag">Private</span>'):'by '+esc(a.author)+' · '+(a.uses||0)+' chats')+'</span></div></div>'+
+      (a.description?'<p>'+esc(a.description)+'</p>':'')+
+      '<div class="acts"><a class="btn" href="'+chat+'" style="padding:9px 14px">Chat</a>'+(own?'<button class="mini" type="button" data-edit="'+a.id+'">Edit</button><button class="mini" type="button" data-del="'+a.id+'">Delete</button>':'')+(a.public&&!a.hidden?'<a class="mini" href="'+link+'" style="text-decoration:none">Details</a>':'')+'</div></div>';
+  }
+  function loadGallery(){
+    var q=$('q').value.trim();
+    $('gallery').innerHTML='<div class="empty2">Loading…</div>';
+    api('/api/v1/agents/public?sort='+sort+(q?'&q='+encodeURIComponent(q):'')).then(function(d){
+      $('gallery').innerHTML=d.agents.length?d.agents.map(function(a){ return card(a,false); }).join(''):'<div class="empty2">'+(q?'No agents match that search.':'No public agents yet. Be the first: create one and switch on “public gallery”.')+'</div>';
+    }).catch(function(e){ $('gallery').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
+  }
+  function loadMine(){
+    if(!key()){ $('mgate').style.display='block'; $('mine').innerHTML=''; $('mcount').textContent=''; return; }
+    $('mgate').style.display='none'; $('mine').innerHTML='<div class="empty2">Loading…</div>';
+    api('/api/v1/agents').then(function(d){ mine=d.agents;
+      $('mine').innerHTML=mine.length?mine.map(function(a){ return card(a,true); }).join(''):'<div class="empty2">You have no agents yet. Tap “+ Create agent”.</div>';
+      $('mcount').textContent=mine.length+' of '+d.max+' agents';
+      $('mine').querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ startEdit(b.dataset.edit); }; });
+      $('mine').querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ if(!confirm('Delete this agent? Chats you already had with it stay saved.')) return; api('/api/v1/agents/'+b.dataset.del,{method:'DELETE'}).then(loadMine).catch(function(e){ say($('amsg'),e.message,true); }); }; });
+    }).catch(function(e){ $('mine').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
+  }
+  function drawEmojis(){ $('emojis').innerHTML=EMOJI.map(function(e){ return '<button type="button" aria-pressed="'+(e===emoji)+'" data-e="'+e+'">'+e+'</button>'; }).join('');
+    $('emojis').querySelectorAll('button').forEach(function(b){ b.onclick=function(){ emoji=b.dataset.e; drawEmojis(); }; }); }
+  var modelsLoaded=false;
+  function loadModels(sel){ if(modelsLoaded){ $('f-model').value=sel||''; return; }
+    api('/api/v1/studio/models').then(function(d){ modelsLoaded=true; $('f-model').innerHTML='<option value="">Auto (fastest available)</option>'+d.models.map(function(m){ return '<option value="'+esc(m.id)+'">'+esc(m.provider+' · '+m.model)+'</option>'; }).join(''); $('f-model').value=sel||''; }).catch(function(){}); }
+  function resetForm(){ editing=null; emoji='🤖'; drawEmojis(); ['f-name','f-desc','f-ins','f-start'].forEach(function(id){ $(id).value=''; }); $('f-pub').checked=false; $('ftitle').textContent='Create an agent'; $('f-save').textContent='Save agent'; $('f-cancel').style.display='none'; say($('fmsg'),''); loadModels(''); }
+  function startEdit(id){ var a=mine.filter(function(x){ return x.id===id; })[0]; if(!a) return;
+    show('new'); editing=id; emoji=a.emoji; drawEmojis(); $('f-name').value=a.name; $('f-desc').value=a.description||''; $('f-ins').value=a.instructions||''; $('f-start').value=(a.starters||[]).join('\n'); $('f-pub').checked=!!a.public;
+    $('ftitle').textContent='Edit “'+a.name+'”'; $('f-save').textContent='Save changes'; $('f-cancel').style.display='inline-flex'; loadModels(a.model||''); window.scrollTo(0,$('lists').offsetTop-80); }
+  function gateNew(){ var on=!!key(); $('ngate').style.display=on?'none':'block'; $('af').style.display=on?'grid':'none'; if(on&&!editing) loadModels($('f-model').value); }
+  function show(t){ tab=t; document.querySelectorAll('[data-t]').forEach(function(b){ b.setAttribute('aria-selected',String(b.dataset.t===t)); });
+    ['gallery','mine','new'].forEach(function(x){ $('t-'+x).style.display=x===t?'block':'none'; });
+    say($('amsg'),''); if(t==='gallery') loadGallery(); if(t==='mine') loadMine(); if(t==='new'){ gateNew(); } }
+  document.querySelectorAll('[data-t]').forEach(function(b){ b.onclick=function(){ if(b.dataset.t==='new'&&editing) resetForm(); show(b.dataset.t); }; });
+  document.querySelectorAll('[data-s]').forEach(function(b){ b.onclick=function(){ sort=b.dataset.s; document.querySelectorAll('[data-s]').forEach(function(x){ x.setAttribute('aria-selected',String(x===b)); }); loadGallery(); }; });
+  $('q').addEventListener('input',function(){ clearTimeout(qt); qt=setTimeout(loadGallery,300); });
+  document.querySelectorAll('[data-connect]').forEach(function(b){ b.onclick=function(){ HW().connect().catch(function(){}); }; });
+  $('f-cancel').onclick=function(){ resetForm(); show('mine'); };
+  $('af').addEventListener('submit',function(e){ e.preventDefault();
+    var body={name:$('f-name').value,emoji:emoji,description:$('f-desc').value,instructions:$('f-ins').value,starters:$('f-start').value.split('\n'),model:$('f-model').value||null,public:$('f-pub').checked};
+    $('f-save').disabled=true; say($('fmsg'),'Saving…');
+    api(editing?'/api/v1/agents/'+editing:'/api/v1/agents',{method:editing?'PUT':'POST',body:JSON.stringify(body)}).then(function(d){
+      $('f-save').disabled=false; resetForm(); show('mine'); say($('amsg'),'Saved. Tap Chat to try “'+d.agent.name+'”.');
+    }).catch(function(err){ $('f-save').disabled=false; say($('fmsg'),err.message,true); }); });
+  // One agent page: /agents?id=…
+  function openOne(id){
+    $('one').style.display='block'; $('one').innerHTML='<div class="empty2">Loading…</div>';
+    api('/api/v1/agents/'+id).then(function(d){ var a=d.agent;
+      document.title=a.name+' · Halcor Agents';
+      $('one').innerHTML='<div class="detail"><span class="em">'+esc(a.emoji)+'</span><div style="flex:1;min-width:220px"><span class="label gold">Agent'+(a.public?'':' · private')+'</span><h2 style="margin:8px 0 6px;font-weight:500;font-size:28px;letter-spacing:-.02em;overflow-wrap:anywhere">'+esc(a.name)+'</h2><p style="margin:0;color:#4d463c;font-size:15.5px;line-height:1.55">'+esc(a.description||'')+'</p><p style="margin:8px 0 0;font:500 12px var(--mono);color:#a89c88">by '+esc(a.author)+' · '+(a.uses||0)+' chats'+(a.model?' · '+esc(a.model.split(':').slice(1).join(':')):'')+'</p></div></div>'+
+        (a.starters&&a.starters.length?'<div style="display:grid;gap:8px;margin-top:16px">'+a.starters.map(function(s){ return '<a class="starter" href="/chat?agent='+a.id+'&q='+encodeURIComponent(s)+'">'+esc(s)+'</a>'; }).join('')+'</div>':'')+
+        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn" href="/chat?agent='+a.id+'">Chat with '+esc(a.name)+'</a><button class="mini" type="button" id="share">Share on X</button><button class="mini" type="button" id="copy">Copy link</button>'+(a.mine?'':'<button class="mini" type="button" id="report">Report</button>')+'</div><p class="msg" id="omsg" style="margin-top:8px"></p>';
+      var url=location.origin+'/agents?id='+a.id;
+      $('share').onclick=function(){ window.halcorShare('Try "'+a.name+'", an AI agent on Halcor '+a.emoji+'\n\n'+(a.description||''),url); };
+      $('copy').onclick=function(){ (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){ say($('omsg'),'Link copied.'); }).catch(function(){ say($('omsg'),url); }); };
+      if($('report')) $('report').onclick=function(){ if(!key()){ say($('omsg'),'Connect your wallet to report.',true); HW().connect().catch(function(){}); return; }
+        var why=prompt('What is wrong with this agent? (optional)')||''; api('/api/v1/agents/'+a.id+'/report',{method:'POST',body:JSON.stringify({reason:why})}).then(function(){ say($('omsg'),'Thanks. A moderator will take a look.'); }).catch(function(e){ say($('omsg'),e.message,true); }); };
+    }).catch(function(e){ $('one').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
+  }
+  document.addEventListener('halcor:wallet',function(){ if(tab==='mine') loadMine(); if(tab==='new') gateNew(); });
+  drawEmojis();
+  function start(){ if(!window.HalcorWallet) return setTimeout(start,30);
+    var id=new URLSearchParams(location.search).get('id'); if(id&&/^[0-9a-f]{18}$/.test(id)) openOne(id);
+    var t=location.hash.replace('#',''); show(['mine','new'].indexOf(t)>=0?t:'gallery'); }
+  start();
+})();
+</script>
+<footer class="foot"><div class="wrap"><a class="logo" href="/"><img src="/mark.png" alt="" style="width:26px;height:26px"><b style="font-size:12px">HALCOR</b></a><nav><a href="/use-cases">Use cases</a><a href="/tools">Tools</a><a href="/readiness">AI Readiness Check</a><a href="/scope">Project Scoper</a><a href="/roi">ROI Calculator</a><a href="/insights">Insights</a><a href="/playground">Playground</a><a href="/docs">API Docs</a><a href="/dashboard">Dashboard</a><a href="/chat">Chat</a><a href="/agents">Agents</a><a href="/holders">$HALC holders</a><a href="/studio">Holder Studio</a><a href="/arena">Model Arena</a><a href="/burn">Burn tracker</a><a href="/status">Status</a><a href="/changelog">Changelog</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="https://x.com/halcorHQ" rel="noopener">X · @halcorHQ</a><a href="https://github.com/halcorhq/halcor" rel="noopener">GitHub</a></nav><span class="label">© 2026 Halcor</span></div><div class="bigmark" aria-hidden="true"><svg viewBox="0 0 33 7" preserveAspectRatio="xMidYMax meet" shape-rendering="crispEdges"><rect x="0" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:0"/><rect x="0" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:0"/><rect x="0" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:0"/><rect x="1" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:1"/><rect x="2" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:2"/><rect x="3" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:3"/><rect x="0" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:0"/><rect x="4" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:4"/><rect x="0" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:0"/><rect x="4" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:4"/><rect x="0" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:0"/><rect x="4" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:4"/><rect x="0" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:0"/><rect x="4" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:4"/><rect x="7" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:7"/><rect x="8" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:8"/><rect x="9" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:9"/><rect x="10" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:10"/><rect x="7" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:7"/><rect x="8" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:8"/><rect x="9" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:9"/><rect x="10" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:10"/><rect x="6" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:6"/><rect x="10" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:10"/><rect x="7" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:7"/><rect x="8" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:8"/><rect x="9" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:9"/><rect x="10" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:10"/><rect x="12" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:12"/><rect x="13" y="0" width="1.01" height="1.01" fill="#ffd23f" style="--k:13"/><rect x="13" y="1" width="1.01" height="1.01" fill="#ffc21a" style="--k:13"/><rect x="13" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:13"/><rect x="13" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:13"/><rect x="13" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:13"/><rect x="13" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:13"/><rect x="12" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:12"/><rect x="13" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:13"/><rect x="14" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:14"/><rect x="17" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:17"/><rect x="18" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:18"/><rect x="19" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:19"/><rect x="20" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:20"/><rect x="16" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:16"/><rect x="16" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:16"/><rect x="16" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:16"/><rect x="17" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:17"/><rect x="18" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:18"/><rect x="19" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:19"/><rect x="20" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:20"/><rect x="23" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:23"/><rect x="24" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:24"/><rect x="25" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:25"/><rect x="22" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:22"/><rect x="26" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:26"/><rect x="22" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:22"/><rect x="26" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:26"/><rect x="22" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:22"/><rect x="26" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:26"/><rect x="23" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:23"/><rect x="24" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:24"/><rect x="25" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:25"/><rect x="28" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:28"/><rect x="30" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:30"/><rect x="31" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:31"/><rect x="32" y="2" width="1.01" height="1.01" fill="#ffa41f" style="--k:32"/><rect x="28" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:28"/><rect x="29" y="3" width="1.01" height="1.01" fill="#ff8a1f" style="--k:29"/><rect x="28" y="4" width="1.01" height="1.01" fill="#ff6a1f" style="--k:28"/><rect x="28" y="5" width="1.01" height="1.01" fill="#ff5a1f" style="--k:28"/><rect x="28" y="6" width="1.01" height="1.01" fill="#e8310e" style="--k:28"/></svg></div></footer>
+</body>
+</html>
