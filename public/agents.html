@@ -136,7 +136,7 @@
   function say(el,t,err){ el.className='msg'+(err?' err':''); el.textContent=t||''; }
   function card(a,own){
     var link='/agents?id='+a.id, chat='/chat?agent='+a.id;
-    return '<div class="ag"><div class="hd"><span class="em">'+esc(a.emoji)+'</span><div style="min-width:0"><b>'+esc(a.name)+'</b><span class="by">'+(own?(a.hidden?'<span class="tag hid">Hidden by moderators</span>':a.public?'<span class="tag">Public</span>':'<span class="tag">Private</span>'):'by '+esc(a.author)+' · '+(a.uses||0)+' chats')+'</span></div></div>'+
+    return '<div class="ag"><div class="hd"><span class="em">'+esc(a.emoji)+'</span><div style="min-width:0"><b>'+esc(a.name)+'</b><span class="by">'+(own?(a.hidden?'<span class="tag hid">Hidden by moderators</span>':a.public?'<span class="tag">Public</span>':'<span class="tag">Private</span>'):(a.official?'<span class="tag" style="background:#17130e;color:#fbf6ec">✓ Official</span> ':'')+'by '+esc(a.author)+' · '+(a.uses||0)+' chats')+'</span></div></div>'+
       (a.description?'<p>'+esc(a.description)+'</p>':'')+
       '<div class="acts"><a class="btn" href="'+chat+'" style="padding:9px 14px">Chat</a>'+(own?'<button class="mini" type="button" data-edit="'+a.id+'">Edit</button><button class="mini" type="button" data-del="'+a.id+'">Delete</button>':'')+(a.public&&!a.hidden?'<a class="mini" href="'+link+'" style="text-decoration:none">Details</a>':'')+'</div></div>';
   }
@@ -144,7 +144,7 @@
     var q=$('q').value.trim();
     $('gallery').innerHTML='<div class="empty2">Loading…</div>';
     api('/api/v1/agents/public?sort='+sort+(q?'&q='+encodeURIComponent(q):'')).then(function(d){
-      $('gallery').innerHTML=d.agents.length?d.agents.map(function(a){ return card(a,false); }).join(''):'<div class="empty2">'+(q?'No agents match that search.':'No public agents yet. Be the first: create one and switch on “public gallery”.')+'</div>';
+      $('gallery').innerHTML=d.agents.length?d.agents.map(function(a){ return card(a,false); }).join(''):'<div class="empty2">'+(q?'No agents match that search.':'No public agents yet.')+'</div>';
     }).catch(function(e){ $('gallery').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
   }
   function loadMine(){
