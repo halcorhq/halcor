@@ -1079,7 +1079,7 @@ async function chatSend(req) {
   let agent = null;
   const agentId = c?.agent?.id || (AGENT_ID.test(String(body?.agent_id || "")) ? String(body.agent_id) : null);
   if (agentId) {
-    const g = await getJSON(`agent/${agentId}`);
+    const g = await getAgent(agentId);
     const mineAgent = g && g.owner === a.hash;
     if (!g || g.deleted || ((!g.public || g.hidden) && !mineAgent)) { if (!c) return fail(404, "agent_not_found", "This agent is no longer available."); }
     else agent = g;
@@ -1196,7 +1196,7 @@ async function chatImage(req, id, iid) {
 const AGENT_MAX = 20, AGENT_ID = /^[0-9a-f]{18}$/;
 const AGENT_EMOJI = ["🤖","🦅","🧠","📈","✍️","💻","📚","🔍","🎨","⚖️","🩺","🌱","🎯","🛠️","💬","🚀"];
 const agentAuthor = (rec) => (rec?.wallet ? `${rec.wallet.slice(0, 6)}…${rec.wallet.slice(-4)}` : "anonymous");
-const agentPublic = (a) => ({ id: a.id, name: a.name, emoji: a.emoji, description: a.description, starters: a.starters || [], model: a.model || null, author: a.author, uses: a.uses || 0, public: !!a.public, created_at: a.created_at, updated_at: a.updated_at });
+const agentPublic = (a) => ({ id: a.id, official: !!a.official, name: a.name, emoji: a.emoji, description: a.description, starters: a.starters || [], model: a.model || null, author: a.author, uses: a.uses || 0, public: !!a.public, created_at: a.created_at, updated_at: a.updated_at });
 function cleanAgent(body, opts) {
   const name = (str(body?.name, 40) || "").replace(/\s+/g, " ");
   const description = (str(body?.description, 200) || "").replace(/\s+/g, " ");
@@ -1208,6 +1208,21 @@ function cleanAgent(body, opts) {
   let model = str(body?.model, 120) || null;
   if (model && !opts.some((o) => o.id === model)) model = null;
   return { agent: { name, description, instructions, emoji, starters, model, public: !!body?.public } };
+}
+// Starter agents made by the Halcor team, so the gallery is never empty. Stored like user agents once someone uses them.
+const SEED_AGENTS = [
+  { id: "a0000000000000000a", name: "Tweet Writer", emoji: "✍️", description: "Writes punchy tweets for crypto and Web3 projects", starters: ["Write a GM tweet", "Announce a new feature", "Turn this into a thread: "],
+    instructions: "You write tweets for crypto and Web3 projects. Keep every tweet under 280 characters. Start with a strong hook, use short lines, no hashtags, and end with one emoji. If the user doesn't say what the project does, ask first. Offer 2–3 options when it helps. Never promise price gains or returns." },
+  { id: "a0000000000000000b", name: "Research Buddy", emoji: "🔍", description: "Turns any article link into clear key points", starters: ["Summarize this article: ", "Explain this in simple words: ", "What are the risks mentioned here? "],
+    instructions: "When the user shares a link or text, summarise it in 5 short bullet points, then add one line on why it matters. Only use what the page or text says; if something isn't covered, say so. Keep the language simple. Answer follow-up questions from the same source." },
+  { id: "a0000000000000000c", name: "Code Helper", emoji: "💻", description: "Explains and fixes JavaScript and Python for beginners", starters: ["Why is my code not working?", "Explain this code: ", "Write a function that "],
+    instructions: "You help beginners with JavaScript and Python. First explain what the code does in plain words, then point out the bug or improvement, then show the corrected code in a fenced code block with the language name. Keep explanations short and friendly." },
+  { id: "a0000000000000000d", name: "Plain English", emoji: "💬", description: "Translates and rewrites text into clear, simple English", starters: ["Translate to English: ", "Make this sound more professional: ", "Fix the grammar: "],
+    instructions: "You rewrite or translate the user's text into clear, natural English. Keep the meaning, fix grammar, and match the tone the user asks for (casual, professional, friendly). Show the result first, then at most two short notes on what you changed." },
+].map((a) => ({ ...a, author: "Halcor team", official: true, public: true, model: null, uses: 0, owner: "halcor", created_at: "2026-12-19T00:00:00.000Z", updated_at: "2026-12-19T00:00:00.000Z" }));
+async function getAgent(id) {
+  if (!AGENT_ID.test(String(id || ""))) return null;
+  return (await getJSON(`agent/${id}`)) || SEED_AGENTS.find((a) => a.id === id) || null;
 }
 async function publicIndexSync(a) {
   const idx = ((await getJSON("agents/public")) || []).filter((x) => x.id !== a.id);
@@ -1253,12 +1268,13 @@ async function agentDelete(req, id) {
 async function agentsGallery(req) {
   const u = new URL(req.url), q = (u.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60), sort = u.searchParams.get("sort") === "new" ? "new" : "popular";
   let list = (await getJSON("agents/public")) || [];
+  for (const sa of SEED_AGENTS) if (!list.some((x) => x.id === sa.id)) { const stored = await getJSON(`agent/${sa.id}`); if (!stored) list.push(agentPublic(sa)); }
   if (q) list = list.filter((x) => `${x.name} ${x.description}`.toLowerCase().includes(q));
   list = [...list].sort(sort === "new" ? (x, y) => (y.created_at || "").localeCompare(x.created_at || "") : (x, y) => (y.uses || 0) - (x.uses || 0) || (y.created_at || "").localeCompare(x.created_at || ""));
   return json({ agents: list.slice(0, 100), total: list.length });
 }
 async function agentGet(req, id) {
-  const g = AGENT_ID.test(id) ? await getJSON(`agent/${id}`) : null;
+  const g = await getAgent(id);
   if (!g || g.deleted) return fail(404, "not_found", "Agent not found.");
   let mine = false;
   const key = bearer(req);
@@ -1268,7 +1284,7 @@ async function agentGet(req, id) {
 }
 async function agentReport(req, id, ctx) {
   const a = await authKey(req); if (a.error) return a.error;
-  const g = AGENT_ID.test(id) ? await getJSON(`agent/${id}`) : null;
+  const g = await getAgent(id);
   if (!g || g.deleted) return fail(404, "not_found", "Agent not found.");
   const body = await readBody(req);
   const reports = (await getJSON("agents/reports")) || [];
@@ -1499,7 +1515,7 @@ async function admin(req, action) {
   }
   { const m = action.match(/^agents\/([0-9a-f]{18})\/(hide|show)$/);
     if (m && req.method === "POST") {
-      const g = await getJSON(`agent/${m[1]}`); if (!g || g.deleted) return fail(404, "not_found", "Agent not found.");
+      const g = await getAgent(m[1]); if (!g || g.deleted) return fail(404, "not_found", "Agent not found.");
       g.hidden = m[2] === "hide"; await setJSON(`agent/${g.id}`, g); await publicIndexSync(g);
       if (g.hidden) await setJSON("agents/reports", ((await getJSON("agents/reports")) || []).filter((r) => r.id !== g.id));
       return json({ id: g.id, hidden: g.hidden });
