@@ -179,7 +179,8 @@ console.log(data.output);</pre>
           <tr><td>GET</td><td><code>/api/v1/agents/public</code></td><td>Public agents. No key needed. Optional <code>?q=</code> search and <code>?sort=popular|new</code>.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/agents/:id</code></td><td>One agent. Public agents need no key; with your own key you also get its instructions.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/agents</code></td><td>Your agents (up to 20).</td></tr>
-          <tr><td>POST</td><td><code>/api/v1/agents</code></td><td>Create an agent: <code>{"name", "instructions", "description"?, "emoji"?, "starters"?, "model"?, "public"?}</code>. <code>PUT /api/v1/agents/:id</code> edits, <code>DELETE</code> removes it.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/agents</code></td><td>Create an agent: <code>{"name", "instructions", "description"?, "emoji"?, "starters"?, "model"?, "public"?, "remixable"?}</code>. <code>PUT /api/v1/agents/:id</code> edits, <code>DELETE</code> removes it.</td></tr>
+          <tr><td>POST</td><td><code>/api/v1/agents/:id/remix</code></td><td>Copy an agent into your list as a private draft. Works on official agents, your own, and public agents with <code>"remixable": true</code>.</td></tr>
           <tr><td>POST</td><td><code>/api/v1/agents/:id/report</code></td><td>Report an agent to the moderators. Body <code>{"reason"?}</code>.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/chats/:id/img/:image_id</code></td><td>An image you sent in a chat. Needs the same key.</td></tr>
           <tr><td>GET</td><td><code>/api/v1/chats</code></td><td>Your saved chats, newest first (up to 100).</td></tr>

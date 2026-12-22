@@ -103,6 +103,7 @@
         <label>Conversation starters <small>Up to 4, one per line. Shown as buttons when a chat starts.</small><textarea id="f-start" rows="3" placeholder="Write a GM tweet&#10;Announce our new feature"></textarea></label>
         <label>Model<select id="f-model"><option value="">Auto (fastest available)</option></select></label>
         <label class="chk"><input type="checkbox" id="f-pub"> <span>Show in the public gallery so anyone can chat with it</span></label>
+        <label class="chk" id="remixrow"><input type="checkbox" id="f-remix"> <span>Allow remixes: others can copy this agent, <b style="font-weight:600">including its instructions</b>, and change their copy</span></label>
         <div class="row" style="gap:10px;flex-wrap:wrap">
           <button class="btn" type="submit" id="f-save">Save agent</button>
           <button class="mini" type="button" id="f-cancel" style="display:none">Cancel editing</button>
@@ -119,6 +120,7 @@
       <li>Chatting with an agent works like normal Halcor Chat: one request per message, 50 a day or 500 for $HALC holders.</li>
       <li>Agents follow Halcor's own rules first. Their instructions can't unlock anything else.</li>
       <li>Public agents show your wallet as a short address (like 0x20af…4acc). Up to 20 agents per wallet.</li>
+      <li>Tap ↻ Remix to copy an agent into your own list and change it. Remix works on official agents and on agents whose creator allowed it.</li>
       <li>See an agent that breaks the rules? Use Report on its page.</li>
     </ul>
   </div>
@@ -136,35 +138,48 @@
   function say(el,t,err){ el.className='msg'+(err?' err':''); el.textContent=t||''; }
   function card(a,own){
     var link='/agents?id='+a.id, chat='/chat?agent='+a.id;
-    return '<div class="ag"><div class="hd"><span class="em">'+esc(a.emoji)+'</span><div style="min-width:0"><b>'+esc(a.name)+'</b><span class="by">'+(own?(a.hidden?'<span class="tag hid">Hidden by moderators</span>':a.public?'<span class="tag">Public</span>':'<span class="tag">Private</span>'):(a.official?'<span class="tag" style="background:#17130e;color:#fbf6ec">✓ Official</span> ':'')+'by '+esc(a.author)+' · '+(a.uses||0)+' chats')+'</span></div></div>'+
-      (a.description?'<p>'+esc(a.description)+'</p>':'')+
-      '<div class="acts"><a class="btn" href="'+chat+'" style="padding:9px 14px">Chat</a>'+(own?'<button class="mini" type="button" data-edit="'+a.id+'">Edit</button><button class="mini" type="button" data-del="'+a.id+'">Delete</button>':'')+(a.public&&!a.hidden?'<a class="mini" href="'+link+'" style="text-decoration:none">Details</a>':'')+'</div></div>';
+    return '<div class="ag"><div class="hd"><span class="em">'+esc(a.emoji)+'</span><div style="min-width:0"><b>'+esc(a.name)+'</b><span class="by">'+(own?(a.hidden?'<span class="tag hid">Hidden by moderators</span>':a.public?'<span class="tag">Public</span>':'<span class="tag">Private</span>'):(a.official?'<span class="tag" style="background:#17130e;color:#fbf6ec">✓ Official</span> ':'')+'by '+esc(a.author)+' · '+(a.uses||0)+' chats'+(a.remixes?' · '+a.remixes+' remixes':''))+'</span></div></div>'+
+      (a.description?'<p>'+esc(a.description)+'</p>':'')+(own&&a.remixed_from?'<p style="font:500 11.5px var(--mono);color:#a89c88">↻ Remixed from '+esc(a.remixed_from.name)+'</p>':'')+
+      '<div class="acts"><a class="btn" href="'+chat+'" style="padding:9px 14px">Chat</a>'+(!own&&a.remixable?'<button class="mini" type="button" data-remix="'+a.id+'">↻ Remix</button>':'')+(own?'<button class="mini" type="button" data-edit="'+a.id+'">Edit</button><button class="mini" type="button" data-del="'+a.id+'">Delete</button>':'')+(a.public&&!a.hidden?'<a class="mini" href="'+link+'" style="text-decoration:none">Details</a>':'')+'</div></div>';
   }
   function loadGallery(){
     var q=$('q').value.trim();
     $('gallery').innerHTML='<div class="empty2">Loading…</div>';
     api('/api/v1/agents/public?sort='+sort+(q?'&q='+encodeURIComponent(q):'')).then(function(d){
       $('gallery').innerHTML=d.agents.length?d.agents.map(function(a){ return card(a,false); }).join(''):'<div class="empty2">'+(q?'No agents match that search.':'No public agents yet.')+'</div>';
+      wireRemix($('gallery'));
     }).catch(function(e){ $('gallery').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
   }
   function loadMine(){
     if(!key()){ $('mgate').style.display='block'; $('mine').innerHTML=''; $('mcount').textContent=''; return; }
     $('mgate').style.display='none'; $('mine').innerHTML='<div class="empty2">Loading…</div>';
-    api('/api/v1/agents').then(function(d){ mine=d.agents;
+    return api('/api/v1/agents').then(function(d){ mine=d.agents;
       $('mine').innerHTML=mine.length?mine.map(function(a){ return card(a,true); }).join(''):'<div class="empty2">You have no agents yet. Tap “+ Create agent”.</div>';
       $('mcount').textContent=mine.length+' of '+d.max+' agents';
       $('mine').querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ startEdit(b.dataset.edit); }; });
       $('mine').querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ if(!confirm('Delete this agent? Chats you already had with it stay saved.')) return; api('/api/v1/agents/'+b.dataset.del,{method:'DELETE'}).then(loadMine).catch(function(e){ say($('amsg'),e.message,true); }); }; });
     }).catch(function(e){ $('mine').innerHTML='<div class="empty2">'+esc(e.message)+'</div>'; });
   }
+  function remix(id,btn){
+    if(!key()){ say($('amsg'),'Connect your wallet to remix an agent.',true); HW().connect().catch(function(){}); return; }
+    if(btn){ btn.disabled=true; btn.textContent='Remixing…'; }
+    api('/api/v1/agents/'+id+'/remix',{method:'POST'}).then(function(d){
+      if($('one')) $('one').style.display='none';
+      if(history.replaceState) history.replaceState(null,'','/agents#mine');
+      show('mine'); var p=loadMine(); (p&&p.then?p:Promise.resolve()).then(function(){ startEdit(d.agent.id); say($('fmsg'),'This is your copy. Change anything you like, then Save changes.'); });
+    }).catch(function(e){ if(btn){ btn.disabled=false; btn.textContent='↻ Remix'; } say($('amsg'),e.message,true); if($('omsg')) say($('omsg'),e.message,true); });
+  }
+  function wireRemix(root){ root.querySelectorAll('[data-remix]').forEach(function(b){ b.onclick=function(){ remix(b.dataset.remix,b); }; }); }
+  function syncRemix(){ var on=$('f-pub').checked; $('f-remix').disabled=!on; if(!on) $('f-remix').checked=false; $('remixrow').style.opacity=on?1:.5; }
+  $('f-pub').addEventListener('change',syncRemix);
   function drawEmojis(){ $('emojis').innerHTML=EMOJI.map(function(e){ return '<button type="button" aria-pressed="'+(e===emoji)+'" data-e="'+e+'">'+e+'</button>'; }).join('');
     $('emojis').querySelectorAll('button').forEach(function(b){ b.onclick=function(){ emoji=b.dataset.e; drawEmojis(); }; }); }
   var modelsLoaded=false;
   function loadModels(sel){ if(modelsLoaded){ $('f-model').value=sel||''; return; }
     api('/api/v1/studio/models').then(function(d){ modelsLoaded=true; $('f-model').innerHTML='<option value="">Auto (fastest available)</option>'+d.models.map(function(m){ return '<option value="'+esc(m.id)+'">'+esc(m.provider+' · '+m.model)+'</option>'; }).join(''); $('f-model').value=sel||''; }).catch(function(){}); }
-  function resetForm(){ editing=null; emoji='🤖'; drawEmojis(); ['f-name','f-desc','f-ins','f-start'].forEach(function(id){ $(id).value=''; }); $('f-pub').checked=false; $('ftitle').textContent='Create an agent'; $('f-save').textContent='Save agent'; $('f-cancel').style.display='none'; say($('fmsg'),''); loadModels(''); }
+  function resetForm(){ editing=null; emoji='🤖'; drawEmojis(); ['f-name','f-desc','f-ins','f-start'].forEach(function(id){ $(id).value=''; }); $('f-pub').checked=false; $('f-remix').checked=false; syncRemix(); $('ftitle').textContent='Create an agent'; $('f-save').textContent='Save agent'; $('f-cancel').style.display='none'; say($('fmsg'),''); loadModels(''); }
   function startEdit(id){ var a=mine.filter(function(x){ return x.id===id; })[0]; if(!a) return;
-    show('new'); editing=id; emoji=a.emoji; drawEmojis(); $('f-name').value=a.name; $('f-desc').value=a.description||''; $('f-ins').value=a.instructions||''; $('f-start').value=(a.starters||[]).join('\n'); $('f-pub').checked=!!a.public;
+    show('new'); editing=id; emoji=a.emoji; drawEmojis(); $('f-name').value=a.name; $('f-desc').value=a.description||''; $('f-ins').value=a.instructions||''; $('f-start').value=(a.starters||[]).join('\n'); $('f-pub').checked=!!a.public; $('f-remix').checked=!!(a.remixable&&!a.official); syncRemix();
     $('ftitle').textContent='Edit “'+a.name+'”'; $('f-save').textContent='Save changes'; $('f-cancel').style.display='inline-flex'; loadModels(a.model||''); window.scrollTo(0,$('lists').offsetTop-80); }
   function gateNew(){ var on=!!key(); $('ngate').style.display=on?'none':'block'; $('af').style.display=on?'grid':'none'; if(on&&!editing) loadModels($('f-model').value); }
   function show(t){ tab=t; document.querySelectorAll('[data-t]').forEach(function(b){ b.setAttribute('aria-selected',String(b.dataset.t===t)); });
@@ -176,7 +191,7 @@
   document.querySelectorAll('[data-connect]').forEach(function(b){ b.onclick=function(){ HW().connect().catch(function(){}); }; });
   $('f-cancel').onclick=function(){ resetForm(); show('mine'); };
   $('af').addEventListener('submit',function(e){ e.preventDefault();
-    var body={name:$('f-name').value,emoji:emoji,description:$('f-desc').value,instructions:$('f-ins').value,starters:$('f-start').value.split('\n'),model:$('f-model').value||null,public:$('f-pub').checked};
+    var body={name:$('f-name').value,emoji:emoji,description:$('f-desc').value,instructions:$('f-ins').value,starters:$('f-start').value.split('\n'),model:$('f-model').value||null,public:$('f-pub').checked,remixable:$('f-remix').checked};
     $('f-save').disabled=true; say($('fmsg'),'Saving…');
     api(editing?'/api/v1/agents/'+editing:'/api/v1/agents',{method:editing?'PUT':'POST',body:JSON.stringify(body)}).then(function(d){
       $('f-save').disabled=false; resetForm(); show('mine'); say($('amsg'),'Saved. Tap Chat to try “'+d.agent.name+'”.');
@@ -186,10 +201,11 @@
     $('one').style.display='block'; $('one').innerHTML='<div class="empty2">Loading…</div>';
     api('/api/v1/agents/'+id).then(function(d){ var a=d.agent;
       document.title=a.name+' · Halcor Agents';
-      $('one').innerHTML='<div class="detail"><span class="em">'+esc(a.emoji)+'</span><div style="flex:1;min-width:220px"><span class="label gold">Agent'+(a.public?'':' · private')+'</span><h2 style="margin:8px 0 6px;font-weight:500;font-size:28px;letter-spacing:-.02em;overflow-wrap:anywhere">'+esc(a.name)+'</h2><p style="margin:0;color:#4d463c;font-size:15.5px;line-height:1.55">'+esc(a.description||'')+'</p><p style="margin:8px 0 0;font:500 12px var(--mono);color:#a89c88">by '+esc(a.author)+' · '+(a.uses||0)+' chats'+(a.model?' · '+esc(a.model.split(':').slice(1).join(':')):'')+'</p></div></div>'+
+      $('one').innerHTML='<div class="detail"><span class="em">'+esc(a.emoji)+'</span><div style="flex:1;min-width:220px"><span class="label gold">Agent'+(a.public?'':' · private')+'</span><h2 style="margin:8px 0 6px;font-weight:500;font-size:28px;letter-spacing:-.02em;overflow-wrap:anywhere">'+esc(a.name)+'</h2><p style="margin:0;color:#4d463c;font-size:15.5px;line-height:1.55">'+esc(a.description||'')+'</p><p style="margin:8px 0 0;font:500 12px var(--mono);color:#a89c88">by '+esc(a.author)+' · '+(a.uses||0)+' chats'+(a.remixes?' · '+a.remixes+' remixes':'')+(a.model?' · '+esc(a.model.split(':').slice(1).join(':')):'')+'</p></div></div>'+
         (a.starters&&a.starters.length?'<div style="display:grid;gap:8px;margin-top:16px">'+a.starters.map(function(s){ return '<a class="starter" href="/chat?agent='+a.id+'&q='+encodeURIComponent(s)+'">'+esc(s)+'</a>'; }).join('')+'</div>':'')+
-        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn" href="/chat?agent='+a.id+'">Chat with '+esc(a.name)+'</a><button class="mini" type="button" id="share">Share on X</button><button class="mini" type="button" id="copy">Copy link</button>'+(a.mine?'':'<button class="mini" type="button" id="report">Report</button>')+'</div><p class="msg" id="omsg" style="margin-top:8px"></p>';
+        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn" href="/chat?agent='+a.id+'">Chat with '+esc(a.name)+'</a><button class="mini" type="button" id="share">Share on X</button><button class="mini" type="button" id="copy">Copy link</button>'+((a.remixable||a.mine)?'<button class="mini" type="button" id="remixbtn">↻ Remix</button>':'')+(a.mine?'':'<button class="mini" type="button" id="report">Report</button>')+'</div><p class="msg" id="omsg" style="margin-top:8px"></p>';
       var url=location.origin+'/agents?id='+a.id;
+      if($('remixbtn')) $('remixbtn').onclick=function(){ remix(a.id,$('remixbtn')); };
       $('share').onclick=function(){ window.halcorShare('Try "'+a.name+'", an AI agent on Halcor '+a.emoji+'\n\n'+(a.description||''),url); };
       $('copy').onclick=function(){ (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){ say($('omsg'),'Link copied.'); }).catch(function(){ say($('omsg'),url); }); };
       if($('report')) $('report').onclick=function(){ if(!key()){ say($('omsg'),'Connect your wallet to report.',true); HW().connect().catch(function(){}); return; }
