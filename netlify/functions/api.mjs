@@ -1196,7 +1196,7 @@ async function chatImage(req, id, iid) {
 const AGENT_MAX = 20, AGENT_ID = /^[0-9a-f]{18}$/;
 const AGENT_EMOJI = ["🤖","🦅","🧠","📈","✍️","💻","📚","🔍","🎨","⚖️","🩺","🌱","🎯","🛠️","💬","🚀"];
 const agentAuthor = (rec) => (rec?.wallet ? `${rec.wallet.slice(0, 6)}…${rec.wallet.slice(-4)}` : "anonymous");
-const agentPublic = (a) => ({ id: a.id, official: !!a.official, name: a.name, emoji: a.emoji, description: a.description, starters: a.starters || [], model: a.model || null, author: a.author, uses: a.uses || 0, public: !!a.public, created_at: a.created_at, updated_at: a.updated_at });
+const agentPublic = (a) => ({ id: a.id, official: !!a.official, remixable: !!(a.remixable || a.official), remixes: a.remixes || 0, ...(a.remixed_from ? { remixed_from: a.remixed_from } : {}), name: a.name, emoji: a.emoji, description: a.description, starters: a.starters || [], model: a.model || null, author: a.author, uses: a.uses || 0, public: !!a.public, created_at: a.created_at, updated_at: a.updated_at });
 function cleanAgent(body, opts) {
   const name = (str(body?.name, 40) || "").replace(/\s+/g, " ");
   const description = (str(body?.description, 200) || "").replace(/\s+/g, " ");
@@ -1207,7 +1207,7 @@ function cleanAgent(body, opts) {
   const starters = (Array.isArray(body?.starters) ? body.starters : []).map((x) => (str(x, 120) || "").replace(/\s+/g, " ")).filter(Boolean).slice(0, 4);
   let model = str(body?.model, 120) || null;
   if (model && !opts.some((o) => o.id === model)) model = null;
-  return { agent: { name, description, instructions, emoji, starters, model, public: !!body?.public } };
+  return { agent: { name, description, instructions, emoji, starters, model, public: !!body?.public, remixable: !!body?.public && !!body?.remixable } };
 }
 // Starter agents made by the Halcor team, so the gallery is never empty. Stored like user agents once someone uses them.
 const SEED_AGENTS = [
@@ -1291,6 +1291,29 @@ async function agentReport(req, id, ctx) {
   if (!reports.some((r) => r.id === id && r.by === a.hash)) reports.unshift({ id, name: g.name, by: a.hash, reason: str(body?.reason, 300) || "", at: new Date().toISOString() });
   await setJSON("agents/reports", reports.slice(0, 300));
   return json({ ok: true });
+}
+
+// Remix: copy an agent into your own list as a private draft. Only agents whose creator allowed it
+// (and Halcor's official ones) can be remixed, because remixing reveals the instructions.
+async function agentRemix(req, id) {
+  const a = await authKey(req); if (a.error) return a.error;
+  const src = await getAgent(id);
+  const mine = src && src.owner === a.hash;
+  if (!src || src.deleted || (!mine && (!src.public || src.hidden))) return fail(404, "not_found", "Agent not found.");
+  if (!mine && !(src.remixable || src.official)) return fail(403, "not_remixable", "The creator of this agent hasn't allowed remixes.");
+  const ids = (await getJSON(`agents/${a.hash}`)) || [];
+  if (ids.length >= AGENT_MAX) return fail(400, "too_many", `You can have up to ${AGENT_MAX} agents. Delete one first.`);
+  const now = new Date().toISOString();
+  const g = { id: newId(), owner: a.hash, author: agentAuthor(a.rec), uses: 0, created_at: now, updated_at: now,
+    name: `${src.name} (remix)`.slice(0, 40), emoji: src.emoji, description: src.description || "", instructions: src.instructions,
+    starters: [...(src.starters || [])], model: src.model || null, public: false, remixable: false, remixed_from: { id: src.id, name: src.name } };
+  ids.unshift(g.id); await setJSON(`agents/${a.hash}`, ids);
+  await setJSON(`agent/${g.id}`, g);
+  if (!mine) { // count it on the original (official ones are stored on first remix)
+    const orig = (await getJSON(`agent/${src.id}`)) || { ...src };
+    orig.remixes = (orig.remixes || 0) + 1; await setJSON(`agent/${orig.id}`, orig); await publicIndexSync(orig);
+  }
+  return json({ agent: { ...agentPublic(g), instructions: g.instructions, hidden: false } }, 201);
 }
 // What the model is told when a chat runs with an agent. Halcor's own rules come first and win.
 function agentSystem(g) {
@@ -1545,7 +1568,8 @@ export default async (req, ctx) => {
     if (path === "/api/v1/agents" && req.method === "GET") return await agentsMine(req);
     if (path === "/api/v1/agents" && req.method === "POST") return await agentSave(req, null);
     if (path === "/api/v1/agents/public" && req.method === "GET") return await agentsGallery(req);
-    { const m = path.match(/^\/api\/v1\/agents\/([^/]+)(\/report)?$/);
+    { if (path.match(/^\/api\/v1\/agents\/[0-9a-f]{18}\/remix$/) && req.method === "POST") return await agentRemix(req, path.split("/")[4]);
+      const m = path.match(/^\/api\/v1\/agents\/([^/]+)(\/report)?$/);
       if (m && m[2] && req.method === "POST") return await agentReport(req, m[1], ctx);
       if (m && !m[2] && req.method === "GET") return await agentGet(req, m[1]);
       if (m && !m[2] && (req.method === "PUT" || req.method === "POST")) return await agentSave(req, m[1]);
