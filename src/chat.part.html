@@ -62,6 +62,12 @@
 .tray button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#17130e;color:#fff;font-size:12px;cursor:pointer;line-height:22px;padding:0}
 .editing{display:none;margin-top:10px;font-size:13.5px;color:#6f6658;background:#f4ecdd;border-radius:10px;padding:8px 12px;align-items:center;gap:10px}
 .editing.on{display:flex}.editing button{margin-left:auto}
+.attach[aria-pressed="true"]{background:#17130e;color:#fbf6ec;border-color:#17130e}
+.srcs{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #efe6d6}
+.srcs b{font:500 11.5px var(--mono);letter-spacing:.1em;color:#a89c88}
+.srcs a{display:block;font-size:13.5px;line-height:1.4;color:#17130e;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srcs a span{color:#a89c88;font:500 12px var(--mono)}
+.md a.cite{font:600 12px var(--mono);color:#b4380c;text-decoration:none;padding:0 1px}
 .attach{width:52px;height:52px;flex:none;border-radius:14px;border:1px solid #e8dfcf;background:#fffdf8;cursor:pointer;font-size:22px;color:#4d463c}
 .hint{font-size:12.5px;color:#a89c88;margin:8px 2px 0}
 
@@ -70,14 +76,15 @@
   <div class="page-head">
     <span class="label gold">Halcor Chat</span>
     <h1 style="margin-top:14px">Chats that <em>stay</em>.</h1>
-    <p>Talk to Groq and Gemini models. Answers stream in as they are written, you can send pictures and links, and every conversation is saved to your wallet.</p>
+    <p>Talk to Groq and Gemini models. Turn on 🔍 Research to search the web with sources, send pictures and links, and keep every conversation. Try it now, no wallet needed.</p>
   </div>
 
   <div class="panel" id="gate">
-    <span class="label gold">Sign in</span>
-    <p style="margin-top:10px;font-size:16px;color:#4d463c">Connect your wallet and sign one free message. Any wallet works: chat uses your daily request limit (50 a day, or 500 for $HALC holders).</p>
-    <div class="row" style="margin-top:16px">
-      <button class="btn" type="button" id="connect" style="font-size:15px;padding:15px 26px">Connect wallet</button>
+    <span class="label gold">Start chatting</span>
+    <p style="margin-top:10px;font-size:16px;color:#4d463c"><b style="font-weight:600">Try it free</b>: 5 messages a day, no wallet. Or connect any wallet for 50 a day, saved chats and 3 researches a day. $HALC holders get 500 messages and 30 researches.</p>
+    <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">
+      <button class="btn" type="button" id="guest" style="font-size:15px;padding:15px 26px">Try without a wallet</button>
+      <button class="mini" type="button" id="connect" style="font-size:15px;padding:13px 20px">Connect wallet</button>
       <a class="mini" href="/holders#manual" style="text-decoration:none">Sign in another app</a>
     </div>
     <p class="msg" id="gmsg" style="margin-top:12px"></p>
@@ -101,6 +108,7 @@
         <a class="mini" href="/agents" style="display:block;text-align:center;margin-top:10px;text-decoration:none">🤖 Browse agents</a>
       </div>
       <div class="panel" style="padding:18px">
+        <div id="gbar" style="display:none;margin:-4px 0 12px;padding:10px 12px;border-radius:12px;background:#fff6ea;border:1px solid #ffd9b0;font-size:13.5px;color:#6f4d1d;line-height:1.45">Guest mode: 5 free messages a day, chats stay on this device. <a href="#" id="gconnect" style="color:#b4380c;font-weight:600">Connect a wallet</a> for 50 a day and saved chats.</div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
           <b id="title" style="font-weight:500;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%">New chat</b>
           <label for="model" style="display:flex;align-items:center;gap:8px;font-size:13px;color:#6f6658">Model<select id="model" style="padding:8px 10px;border-radius:10px;border:1px solid #e8dfcf;background:#fffdf8;font:inherit;color:#17130e"><option value="">Auto (fastest available)</option></select></label>
@@ -110,11 +118,12 @@
         <div class="tray" id="tray"></div>
         <form class="compose" id="cf">
           <button class="attach" type="button" id="attach" title="Add images" aria-label="Add images">＋</button>
+          <button class="attach" type="button" id="rbtn" title="Research: search the web before answering" aria-label="Research mode" aria-pressed="false">🔍</button>
           <input type="file" id="file" accept="image/*" multiple hidden>
           <textarea id="input" placeholder="Message Halcor…" aria-label="Message"></textarea>
           <button class="btn" type="submit" id="send">Send</button>
         </form>
-        <p class="hint">＋ adds up to 3 pictures (read by Gemini). Links in your message are opened and read for you.</p>
+        <p class="hint" id="hint">＋ adds up to 3 pictures (read by Gemini). 🔍 Research searches the web first and cites sources. Links in your message are opened and read for you.</p>
         <p class="msg" id="cmsg" style="margin-top:8px"></p>
       </div>
     </div>
@@ -126,7 +135,7 @@
   var HW=function(){ return window.HalcorWallet; };
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var md=function(t){ return window.halcorMd?window.halcorMd(t):esc(t); };
-  var key='', cur=null, pendingAgent=null, list=[], busy=false, stopper=null, pending=[], editAt=null, imgCache={}, mobile=matchMedia('(max-width:820px)').matches;
+  var key='', guest=false, research=false, cur=null, pendingAgent=null, list=[], busy=false, stopper=null, pending=[], editAt=null, imgCache={}, mobile=matchMedia('(max-width:820px)').matches;
   function api(path,opt){
     opt=opt||{}; opt.headers=Object.assign({'Authorization':'Bearer '+key},opt.body?{'Content-Type':'application/json'}:{});
     return fetch(path,opt).then(function(r){ return r.json().then(function(d){ if(d&&d.error){ var e=new Error(d.error.message); e.code=d.error.code; throw e; } return d; }); });
@@ -154,11 +163,14 @@
         .then(function(b){ imgCache[id]=URL.createObjectURL(b); $('msgs').querySelectorAll('img[data-img="'+id+'"]').forEach(function(x){ x.src=imgCache[id]; }); }).catch(function(){ delete imgCache[id]; });
     });
   }
+  function cites(html,src){ if(!src||!src.length) return html; return html.replace(/\[(\d{1,2})\]/g,function(all,n){ var x=src.filter(function(s){ return s.n===+n; })[0]; return x?'<a class="cite" href="'+esc(x.url)+'" target="_blank" rel="noopener nofollow" title="'+esc(x.title)+'">['+n+']</a>':all; }); }
+  function srcHtml(src){ if(!src||!src.length) return ''; return '<div class="srcs"><b>SOURCES</b>'+src.map(function(x){ return '<a href="'+esc(x.url)+'" target="_blank" rel="noopener nofollow">['+x.n+'] '+esc(x.title)+' <span>'+esc(x.source||'')+(x.date?' · '+esc(x.date):'')+'</span></a>'; }).join('')+'</div>'; }
+  function setResearch(on){ research=!!on; $('rbtn').setAttribute('aria-pressed',String(research)); $('input').placeholder=research?'Ask anything: Halcor searches the web first…':'Message Halcor…'; try{ localStorage.setItem('halcor_research',research?'1':''); }catch(e){} }
   function lastIdx(role){ var ms=cur?cur.messages:[]; for(var i=ms.length-1;i>=0;i--) if(ms[i].role===role) return i; return -1; }
   function msgHtml(m,i){
     if(m.role==='user') return '<div class="m u">'+imgsHtml(m)+esc(m.content)+linksHtml(m.links)+(busy||!cur.id?'':'<div class="acts"><button type="button" data-edit="'+i+'">✎ Edit</button></div>')+'</div>';
     var last=i===lastIdx('assistant');
-    return '<div class="m a" data-i="'+i+'"><div class="md'+(m.live?' cursor':'')+'">'+(m.content?md(m.content):'')+'</div>'+(m.note?'<div class="note">'+esc(m.note)+'</div>':'')+
+    return '<div class="m a" data-i="'+i+'"><div class="md'+(m.live?' cursor':'')+'">'+(m.content?cites(md(m.content),m.sources):'')+'</div>'+srcHtml(m.sources)+(m.note?'<div class="note">'+esc(m.note)+'</div>':'')+
       (m.live?'':'<div class="meta"><span>'+esc((m.model||'').split(':').slice(1).join(':'))+'</span><button type="button" data-copy="'+i+'">Copy</button>'+(last&&!busy&&cur.id?'<button type="button" data-regen="'+i+'">↻ Regenerate</button>':'')+'<button type="button" data-share="'+i+'">Share on X</button></div>')+'</div>';
   }
   function drawMsgs(){
@@ -185,7 +197,7 @@
   function drawLive(){ if(raf) return; raf=requestAnimationFrame(function(){ raf=0;
     var ms=cur.messages, m=ms[ms.length-1], el=$('msgs').querySelector('.m.a[data-i="'+(ms.length-1)+'"] .md');
     var nearBottom=$('msgs').scrollHeight-$('msgs').scrollTop-$('msgs').clientHeight<120;
-    if(el&&m.content) el.innerHTML=md(m.content); else drawMsgs();
+    if(el&&m.content) el.innerHTML=cites(md(m.content),m.sources); else drawMsgs();
     if(nearBottom) $('msgs').scrollTop=$('msgs').scrollHeight; }); }
   function loadList(){ return api('/api/v1/chats').then(function(d){ list=d.chats; drawList(); }); }
   function openChat(id){
@@ -201,7 +213,7 @@
   // Stream one answer. payload is sent to /api/v1/chats/send with stream:true.
   function stream(payload, restore){
     setBusy(true); say($('cmsg'),'');
-    var live={role:'assistant',content:'',live:true,status:payload.images&&payload.images.length?'Looking at your images…':/https?:\/\//.test(payload.message||'')?'Reading the link…':'Thinking…'};
+    var live={role:'assistant',content:'',live:true,status:payload.research?'Searching the web…':payload.images&&payload.images.length?'Looking at your images…':/https?:\/\//.test(payload.message||'')?'Reading the link…':'Thinking…'};
     cur.messages.push(live); drawMsgs();
     stopper=new AbortController(); var finished=false, stopped=false;
     function end(){ setBusy(false); stopper=null; live.live=false; drawMsgs(); }
@@ -210,11 +222,11 @@
       if(!/event-stream/.test(r.headers.get('content-type')||'')) return r.json().then(function(d){ throw new Error(d&&d.error?d.error.message:'Could not reach the API.'); });
       var reader=r.body.getReader(), dec=new TextDecoder(), buf='';
       function handle(ev){
-        if(ev.type==='start'){ var u=cur.messages[cur.messages.length-2]; if(ev.links&&ev.links.length) u.links=ev.links; if(ev.images&&ev.images.length) u.images=ev.images; if(ev.notes&&ev.notes.length) live.note=ev.notes.join(' '); if(!cur.id) cur.id=ev.id; drawMsgs(); }
+        if(ev.type==='start'){ var u=cur.messages[cur.messages.length-2]; if(ev.links&&ev.links.length) u.links=ev.links; if(ev.images&&ev.images.length) u.images=ev.images; if(ev.notes&&ev.notes.length) live.note=ev.notes.join(' '); if(ev.sources){ live.sources=ev.sources; if(!ev.sources.length) live.note='No web results found for this one, so this answer is from general knowledge.'; } if(!cur.id) cur.id=ev.id; drawMsgs(); }
         else if(ev.type==='delta'){ live.content+=ev.text; drawLive(); }
         else if(ev.type==='done'){ finished=true; cur.id=ev.id; cur.title=ev.title; if(ev.agent) cur.agent=ev.agent; pendingAgent=null; live.model=ev.provider+':'+ev.model;
           if(ev.cut) live.content+='\n\n_(The answer was cut off. Ask me to continue.)_';
-          say($('cmsg'),ev.usage.requests_today+' of '+ev.usage.daily_limit+' requests used today'); loadList(); }
+          say($('cmsg'),ev.usage.requests_today+' of '+ev.usage.daily_limit+' '+(ev.usage.guest?'free guest messages':'requests')+' used today'+(ev.research?' · research '+ev.research.used+' of '+ev.research.limit:'')); loadList(); }
         else if(ev.type==='error'){ finished=true; throw new Error(ev.message); }
       }
       function pump(){ return reader.read().then(function(x){
@@ -230,6 +242,7 @@
       if(stopper&&stopper.signal.aborted||err.name==='AbortError'){ stopped=true; live.note='Stopped.'; end(); setTimeout(function(){ if(cur&&cur.id&&!busy) api('/api/v1/chats/'+cur.id).then(function(c){ if(!busy){ cur=c; drawMsgs(); } }).catch(function(){}); loadList().catch(function(){}); },1500); return; }
       if(live.content){ live.note=err.message; end(); return; }
       cur.messages.pop(); restore(); setBusy(false); stopper=null; drawMsgs(); say($('cmsg'),err.message,true);
+      if(guest&&/wallet/i.test(err.message)) showUpgrade();
     });
   }
   function send(e){
@@ -244,6 +257,7 @@
     $('input').value=''; pending=[]; drawTray(); cancelEdit();
     var payload={id:cur.id,message:t,images:imgs.map(function(x){return {data:x.data,name:x.name};})};
     if(!cur.id&&cur.agent) payload.agent_id=cur.agent.id;
+    if(research) payload.research=true;
     if(at!==null) payload.truncate_at=at;
     stream(payload,function(){ cur.messages.pop(); if(snapshot) cur=snapshot; else if(!cur.id) cur=null; $('input').value=t; pending=imgs; drawTray(); if(at!==null) startEdit(at,true); });
   }
@@ -276,26 +290,43 @@
     $('tray').querySelectorAll('[data-rm]').forEach(function(b){ b.onclick=function(){ pending.splice(+b.dataset.rm,1); drawTray(); }; });
     $('send').disabled=!busy&&pending.some(function(p){ return !p.data; });
   }
+  function showUpgrade(){ $('gbar').style.display='block'; $('gbar').innerHTML='You\u2019ve used today\u2019s free guest messages. <a href="#" id="gconnect2" style="color:#b4380c;font-weight:600">Connect a wallet</a> for 50 a day, saved chats and Research Mode.'; $('gconnect2').onclick=function(e){ e.preventDefault(); HW().connect().catch(function(){}); }; }
+  function startGuest(){
+    say($('gmsg'),'Starting guest mode…');
+    var k=''; try{ k=localStorage.getItem('halcor_guest')||''; }catch(e){}
+    (k?Promise.resolve({key:k}):fetch('/api/v1/guest',{method:'POST'}).then(function(r){ return r.json(); })).then(function(d){
+      if(!d||!d.key){ throw new Error(d&&d.error?d.error.message:'Could not start guest mode.'); }
+      try{ localStorage.setItem('halcor_guest',d.key); }catch(e){}
+      guest=true; open(d.key,true);
+    }).catch(function(e){ say($('gmsg'),e.message,true); });
+  }
   function signedOut(){ key=''; $('gate').style.display='block'; $('app').style.display='none'; }
-  function open(k){
-    key=k||''; if(!/^kv_live_/.test(key)) return signedOut();
+  function open(k,isGuest){
+    key=k||''; guest=!!isGuest; if(!/^kv_live_/.test(key)) return signedOut();
+    $('gbar').style.display=guest?'block':'none';
     say($('gmsg'),'Opening your chats…');
     loadList().then(function(){
       $('gate').style.display='none'; $('app').style.display='block'; say($('gmsg'),'');
-      var a=HW().address(); $('who').textContent=(a&&HW().key()===key)?HW().short(a):'this API key';
+      var a=HW().address(); $('who').textContent=guest?'this device (guest)':(a&&HW().key()===key)?HW().short(a):'this API key';
       $('toggle').style.display=mobile?'inline-flex':'none';
       api('/api/v1/studio/models').then(function(d){ $('model').innerHTML='<option value="">Auto (fastest available)</option>'+d.models.map(function(m){ return '<option value="'+esc(m.id)+'">'+esc(m.provider+' · '+m.model)+'</option>'; }).join(''); }).catch(function(){});
       var qp=new URLSearchParams(location.search), aid=qp.get('agent');
       if(aid&&/^[0-9a-f]{18}$/.test(aid)){
         api('/api/v1/agents/'+aid).then(function(d){ pendingAgent=d.agent; cur=null; drawList(); drawMsgs(); if(qp.get('q')) $('input').value=qp.get('q').slice(0,500); $('input').focus(); })
           .catch(function(e){ say($('cmsg'),e.message,true); drawMsgs(); });
-      } else if(list.length&&!mobile) openChat(list[0].id); else drawMsgs();
-    }).catch(function(e){ signedOut(); if(e.code==='invalid_key'||e.code==='inactive_key'){ if(HW().key()===key) HW().disconnect(); say($('gmsg'),'Please connect again.'); return; } say($('gmsg'),e.message||'Could not reach the API.',true); });
+      } else if(qp.get('q')){ cur=null; drawList(); drawMsgs(); $('input').value=qp.get('q').slice(0,500); $('input').focus(); }
+      else if(list.length&&!mobile) openChat(list[0].id); else drawMsgs();
+      if(qp.get('research')==='1') setResearch(true);
+    }).catch(function(e){ signedOut(); if(guest&&(e.code==='invalid_key'||e.code==='inactive_key')){ try{ localStorage.removeItem('halcor_guest'); }catch(x){} startGuest(); return; } if(e.code==='invalid_key'||e.code==='inactive_key'){ if(HW().key()===key) HW().disconnect(); say($('gmsg'),'Please connect again.'); return; } say($('gmsg'),e.message||'Could not reach the API.',true); });
   }
   $('cf').addEventListener('submit',send);
   $('input').addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey&&!mobile){ send(e); } });
   $('input').addEventListener('paste',function(e){ var f=[].slice.call((e.clipboardData||{}).files||[]); if(f.length){ e.preventDefault(); addFiles(f); } });
   $('attach').onclick=function(){ $('file').click(); };
+  $('rbtn').onclick=function(){ setResearch(!research); };
+  $('guest').onclick=startGuest;
+  $('gconnect').onclick=function(e){ e.preventDefault(); HW().connect().catch(function(){}); };
+  try{ if(localStorage.getItem('halcor_research')==='1') setResearch(true); }catch(e){}
   $('file').onchange=function(){ addFiles(this.files); this.value=''; };
   $('canceledit').onclick=function(){ cancelEdit(); $('input').value=''; };
   $('new').onclick=function(){ if(busy) return; cur=null; pendingAgent=null; cancelEdit(); if(/[?&]agent=/.test(location.search)) history.replaceState(null,'','/chat'); drawList(); drawMsgs(); $('input').focus(); if(mobile) $('side').classList.remove('open'); };
@@ -303,7 +334,11 @@
   $('connect').onclick=function(){ say($('gmsg'),''); HW().connect().catch(function(){}); };
   document.addEventListener('halcor:wallet',function(e){ if(e.detail) open(e.detail.key); else signedOut(); });
   $('kf').addEventListener('submit',function(e){ e.preventDefault(); var k=$('key').value.trim(); if(!/^kv_live_/.test(k)){ say($('gmsg'),'Paste a key that starts with kv_live_.',true); return; } open(k); });
-  function start(){ if(!window.HalcorWallet) return setTimeout(start,30); if(HW().key()&&HW().address()) open(HW().key()); else signedOut(); }
+  function start(){ if(!window.HalcorWallet) return setTimeout(start,30);
+    if(HW().key()&&HW().address()) return open(HW().key());
+    var g=''; try{ g=localStorage.getItem('halcor_guest')||''; }catch(e){}
+    if(g||new URLSearchParams(location.search).get('guest')==='1'||/[?&]agent=/.test(location.search)) return startGuest();
+    signedOut(); }
   start();
 })();
 </script>

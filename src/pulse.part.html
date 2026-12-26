@@ -1,0 +1,74 @@
+@title: Halcor Pulse · Daily Robinhood Chain brief
+@desc: A short daily brief on Robinhood Chain, tokenized stocks and crypto news, written by AI from the day's headlines, with every source linked.
+@path: /pulse
+---
+<style>
+.pbody{font-size:17px;line-height:1.65;color:#2b241b}
+.pbody ul{padding-left:22px;margin:14px 0}.pbody li{margin:8px 0}
+.pbody p{margin:12px 0}
+.pbody a.cite{font:600 13px var(--mono);color:#b4380c;text-decoration:none}
+.psrc{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.psrc a{display:block;padding:10px 12px;border:1px solid #e8dfcf;border-radius:12px;background:#fffdf8;color:#17130e;text-decoration:none;font-size:14.5px;line-height:1.4}
+.psrc a span{display:block;font:500 11.5px var(--mono);color:#a89c88;margin-top:3px}
+.days{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.days a{display:flex;gap:12px;padding:9px 4px;border-bottom:1px solid #efe6d6;color:#17130e;text-decoration:none;font-size:14.5px}
+.days a span{font:500 12px var(--mono);color:#a89c88;flex:none;width:92px}
+.days a[aria-current="true"]{font-weight:600}
+.empty2{padding:30px 10px;text-align:center;color:#a89c88;font-size:15px}
+</style>
+<main class="wrap">
+  <div class="page-head">
+    <span class="label gold">Halcor Pulse</span>
+    <h1 style="margin-top:14px">Robinhood Chain, <em>in 60 seconds</em>.</h1>
+    <p>A short brief every day on Robinhood Chain, tokenized stocks and crypto. Written by AI from the day's headlines, with every source linked so you can check it.</p>
+  </div>
+
+  <div class="panel" id="brief"><div class="empty2">Loading today's Pulse…</div></div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">Earlier briefs</span>
+    <div class="days" id="days"><div class="empty2">No earlier briefs yet.</div></div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="label gold">Good to know</span>
+    <ul style="margin:10px 0 0;padding-left:20px;font-size:15px;line-height:1.7;color:#4d463c">
+      <li>Pulse is written once a day (UTC) by an AI model from public news headlines. It can miss context or get things wrong, so check the sources.</li>
+      <li>It is news, not financial advice. It never predicts prices.</li>
+      <li>Want more detail? Tap “Ask Halcor about this” to dig in with Research Mode.</li>
+    </ul>
+  </div>
+</main>
+<script src="/md.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var md=function(t){ return window.halcorMd?window.halcorMd(t):esc(t); };
+  var fmt=function(d){ try{ return new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}); }catch(e){ return d; } };
+  var tries=0;
+  function cites(html,src){ return html.replace(/\[(\d{1,2})\]/g,function(all,n){ var x=src.filter(function(s){ return s.n===+n; })[0]; return x?'<a class="cite" href="'+esc(x.url)+'" target="_blank" rel="noopener nofollow" title="'+esc(x.title)+'">['+n+']</a>':all; }); }
+  function drawDays(days,cur){
+    var list=(days||[]).filter(function(d){ return d.day!==cur; });
+    $('days').innerHTML=list.length?list.map(function(d){ return '<a href="/pulse?day='+d.day+'"><span>'+esc(fmt(d.day))+'</span>'+esc(d.title)+'</a>'; }).join(''):'<div class="empty2">No earlier briefs yet.</div>';
+  }
+  function load(){
+    var day=new URLSearchParams(location.search).get('day');
+    fetch('/api/v1/pulse'+(day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?'?day='+day:'')).then(function(r){ return r.json().then(function(d){ return {s:r.status,d:d}; }); }).then(function(x){
+      var d=x.d;
+      if(x.s===202&&d.pending){ $('brief').innerHTML='<div class="empty2">Today\u2019s Pulse is being written right now…</div>'; drawDays(d.days); if(tries++<6) setTimeout(load,6000); return; }
+      if(d.error){ $('brief').innerHTML='<div class="empty2">'+esc(d.error.message)+'</div>'; return; }
+      document.title=d.title+' · Halcor Pulse';
+      var url=location.origin+'/pulse?day='+d.day;
+      $('brief').innerHTML='<span class="label gold">'+esc(fmt(d.day))+'</span><h2 style="margin:10px 0 4px;font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.02em">'+esc(d.title)+'</h2>'+
+        '<div class="pbody">'+cites(md(d.body),d.sources)+'</div>'+
+        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px"><a class="btn" href="/chat?research=1&q='+encodeURIComponent('Tell me more about today\u2019s Robinhood Chain news: '+d.title)+'">Ask Halcor about this</a><button class="mini" type="button" id="share">Share on X</button></div>'+
+        '<p class="label" style="margin-top:22px">Sources</p><div class="psrc">'+d.sources.map(function(s){ return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener nofollow">['+s.n+'] '+esc(s.title)+'<span>'+esc(s.source||'')+(s.date?' · '+esc(s.date):'')+'</span></a>'; }).join('')+'</div>'+
+        '<p style="font:500 11.5px var(--mono);color:#a89c88;margin-top:14px">Written by AI at '+esc((d.generated_at||'').slice(11,16))+' UTC from public headlines. Not financial advice.</p>';
+      $('share').onclick=function(){ window.halcorShare('Halcor Pulse, '+fmt(d.day)+' \ud83e\udd85\n\n'+d.title,url); };
+      drawDays(d.days,d.day);
+    }).catch(function(){ $('brief').innerHTML='<div class="empty2">Could not load Pulse. Try again in a moment.</div>'; });
+  }
+  load();
+})();
+</script>
