@@ -1299,7 +1299,7 @@ async function pulseMake(day) {
   const provs = configured(), pref = (env("DEFAULT_PROVIDER") || "groq").toLowerCase();
   for (const p of provs.includes(pref) ? [pref, ...provs.filter((x) => x !== pref)] : provs) {
     for (const m of [modelFor(p), ...fallbackModels(p)].filter((m) => !/gemini-3/i.test(m)).slice(0, 2)) {
-      try { const out = await callProvider(p, m, { system: PULSE_SYSTEM, messages: [{ role: "user", content: prompt }], maxTokens: 700, temperature: 0.2, signal: AbortSignal.timeout(9000) }); text = out.text || ""; if (text) break; }
+      try { const out = await callProvider(p, m, { system: PULSE_SYSTEM, messages: [{ role: "user", content: prompt }], maxTokens: 2000, temperature: 0.2, signal: AbortSignal.timeout(9000) }); const t = out.text || ""; if ((t.match(/^\s*[-*•]\s+/gm) || []).length >= 3) { text = t; break; } lastErr = new Error("short pulse"); }
       catch (e) { lastErr = e; }
     }
     if (text) break;
@@ -1315,6 +1315,7 @@ async function pulseGet(req) {
   let day = u.searchParams.get("day") || today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today()) day = today();
   let p = await getJSON(`pulse/${day}`);
+  if (p && !(p.body || "").trim()) p = null;
   const index = (await getJSON("pulse/index")) || [];
   if (!p && day === today()) {
     const lock = await getJSON(`pulse/lock/${day}`);
