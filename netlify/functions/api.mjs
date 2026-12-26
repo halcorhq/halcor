@@ -126,10 +126,11 @@ async function callProvider(provider, model, { system, messages, maxTokens, temp
     const body = { model, messages: [...(system ? [{ role: "system", content: system }] : []), ...messages] };
     if (provider === "openai") body.max_completion_tokens = maxTokens; else body.max_tokens = maxTokens;
     if (temperature !== undefined) body.temperature = temperature;
+    if (provider === "groq" && /gpt-oss/i.test(model)) body.reasoning_effort = "low";
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body), signal });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw providerError(r.status, d?.error?.message);
-    return { text: d.choices?.[0]?.message?.content || "", tokens: { input: d.usage?.prompt_tokens, output: d.usage?.completion_tokens } };
+    return { text: d.choices?.[0]?.message?.content || "", finish: d.choices?.[0]?.finish_reason, tokens: { input: d.usage?.prompt_tokens, output: d.usage?.completion_tokens } };
   }
   if (provider === "anthropic") {
     const body = { model, max_tokens: maxTokens, messages };
@@ -1295,27 +1296,34 @@ async function pulseMake(day) {
   const sources = items.slice(0, 14).map((x, i) => ({ n: i + 1, title: x.title, url: x.url, source: x.source, date: x.date }));
   if (sources.length < 3) throw new Error("not enough news");
   const prompt = `Today is ${day}. HEADLINES:\n` + sources.map((x) => `[${x.n}] ${x.title} (${x.source}${x.date ? `, ${x.date}` : ""})`).join("\n");
-  let text = "", lastErr;
+  let text = "", partial = "", lastErr;
   const provs = configured(), pref = (env("DEFAULT_PROVIDER") || "groq").toLowerCase();
   for (const p of provs.includes(pref) ? [pref, ...provs.filter((x) => x !== pref)] : provs) {
-    for (const m of [modelFor(p), ...fallbackModels(p)].filter((m) => !/gemini-3/i.test(m)).slice(0, 2)) {
-      try { const out = await callProvider(p, m, { system: PULSE_SYSTEM, messages: [{ role: "user", content: prompt }], maxTokens: 2000, temperature: 0.2, signal: AbortSignal.timeout(9000) }); const t = out.text || ""; if ((t.match(/^\s*[-*•]\s+/gm) || []).length >= 3) { text = t; break; } lastErr = new Error("short pulse"); }
+    for (const m of [modelFor(p), ...fallbackModels(p)].filter((m) => !/gemini-3/i.test(m)).slice(0, 3)) {
+      try {
+        const out = await callProvider(p, m, { system: PULSE_SYSTEM, messages: [{ role: "user", content: prompt }], maxTokens: 2000, temperature: 0.2, signal: AbortSignal.timeout(8000) });
+        const t = (out.text || "").trim(), bullets = (t.match(/^\s*[-*•]\s+/gm) || []).length;
+        if (bullets >= 3 && out.finish !== "length" && /why it matters/i.test(t)) { text = t; break; }
+        if (bullets >= 3 && !partial) partial = t;
+        lastErr = new Error("short pulse");
+      }
       catch (e) { lastErr = e; }
     }
     if (text) break;
   }
+  if (!text && partial) text = partial.split("\n").filter((l, i, a) => i < a.length - 1 || /[.!?)\]]\s*$/.test(l)).join("\n");
   if (!text) throw lastErr || new Error("no model");
   const hm = text.match(/HEADLINE:\s*(.+)/i);
   const title = (hm ? hm[1] : "Today on Robinhood Chain").replace(/[*_#]/g, "").trim().slice(0, 120);
   const body = text.replace(/HEADLINE:.*\n?/i, "").replace(/\*{0,2}Why it matters:\*{0,2}/i, "**Why it matters:**").trim();
-  return { day, title, body, sources, generated_at: new Date().toISOString() };
+  return { v: 2, day, title, body, sources, generated_at: new Date().toISOString() };
 }
 async function pulseGet(req) {
   const u = new URL(req.url);
   let day = u.searchParams.get("day") || today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today()) day = today();
   let p = await getJSON(`pulse/${day}`);
-  if (p && !(p.body || "").trim()) p = null;
+  if (p && (!(p.body || "").trim() || (!p.v && day === today()))) p = null;
   const index = (await getJSON("pulse/index")) || [];
   if (!p && day === today()) {
     const lock = await getJSON(`pulse/lock/${day}`);
