@@ -550,7 +550,11 @@ async function holderRecord(hash, refresh = true) {
   return rec;
 }
 const holderActive = (rec) => !!(rec && rec.eligible && Date.now() - (rec.checked_at || 0) < HOLDER_GRACE_MS);
-async function limitFor(hash) { return holderActive(await holderRecord(hash)) ? Math.max(dailyLimit(), holderLimit()) : dailyLimit(); }
+async function limitFor(hash) {
+  const rec = await getJSON(`key/${hash}`);
+  if (rec?.guest) return guestLimit();
+  return holderActive(await holderRecord(hash)) ? Math.max(dailyLimit(), holderLimit()) : dailyLimit();
+}
 function holderView(rec) {
   const base = { token: HALC_TOKEN(), chain: "Robinhood Chain (4663)", min_tokens: HOLDER_MIN(), holder_daily_limit: holderLimit(), standard_daily_limit: dailyLimit() };
   if (!rec) return { ...base, linked: false, active: false, daily_limit: dailyLimit() };
@@ -727,7 +731,10 @@ async function spend(hash, n) {
   const uKey = `usage/${hash}/${today()}`;
   const used = (await getJSON(uKey))?.count || 0;
   const limit = await limitFor(hash);
-  if (used + n > limit) return { error: fail(429, "daily_limit", `This needs ${n} request${n > 1 ? "s" : ""} and you have ${Math.max(0, limit - used)} left today. It resets at 00:00 UTC.`) };
+  if (used + n > limit) {
+    const guest = (await getJSON(`key/${hash}`))?.guest;
+    return { error: fail(429, guest ? "guest_limit" : "daily_limit", guest ? `You've used your ${limit} free guest messages for today. Connect a wallet to get ${dailyLimit()} a day and keep your chats, or come back after 00:00 UTC.` : `This needs ${n} request${n > 1 ? "s" : ""} and you have ${Math.max(0, limit - used)} left today. It resets at 00:00 UTC.`) };
+  }
   await setJSON(uKey, { count: used + n });
   await bumpStats(n, used === 0);
   return { uKey, used, limit, refund: async (k) => { const now = (await getJSON(uKey))?.count || 0; await setJSON(uKey, { count: Math.max(0, now - k) }); } };
@@ -1073,6 +1080,12 @@ async function chatSend(req) {
   }
   const text = reuse ? reuse.content : str(body?.message, 8000) || "";
   const ci = reuse ? { images: [] } : cleanImages(body?.images);
+  const wantResearch = !!body?.research && text.trim().length > 1;
+  let rLimit = 0, rUsed = 0;
+  if (wantResearch) {
+    rLimit = await researchLimitFor(a); rUsed = (await getJSON(`research/${a.hash}/${today()}`))?.count || 0;
+    if (rUsed >= rLimit) return fail(429, "research_limit", a.rec?.guest ? "Research Mode is used up for guests today. Connect a wallet for 3 a day, or hold $HALC for 30." : rLimit >= 30 ? `You've used all ${rLimit} researches for today. They reset at 00:00 UTC.` : `You've used your ${rLimit} researches for today. $HALC holders get 30 a day, or come back after 00:00 UTC.`);
+  }
   if (ci.err) return fail(400, "bad_image", ci.err);
   if (text.length < 1 && !ci.images.length && !(reuse?.images?.length)) return fail(400, "missing_input", "Type a message.");
   // A chat can run with a custom agent: picked when the chat starts and kept for the whole chat.
@@ -1091,7 +1104,9 @@ async function chatSend(req) {
   // Save new images on their own so chats stay light; the message keeps only their ids.
   const imgRefs = reuse ? reuse.images || [] : [];
   for (const im of ci.images) { const iid = newId(); await setJSON(`img/${a.hash}/${iid}`, { mime: im.mime, data: im.data }); imgRefs.push({ id: iid, mime: im.mime, name: im.name }); }
-  const links = reuse?.links ? reuse.links : await readLinks(text);
+  const [links, found] = await Promise.all([reuse?.links ? reuse.links : readLinks(text), wantResearch ? webSearch(text).catch(() => ({ q: "", sources: [] })) : null]);
+  const sources = found?.sources || [];
+  if (wantResearch) await setJSON(`research/${a.hash}/${today()}`, { count: rUsed + 1 });
   const userMsg = { role: "user", content: text, at: new Date().toISOString(), ...(imgRefs.length ? { images: imgRefs } : {}), ...(links.length ? { links } : {}) };
   const history = [...base, userMsg];
 
@@ -1107,6 +1122,8 @@ async function chatSend(req) {
     if (m.role === "user" && m.images?.length && recent) entry.images = (await Promise.all(m.images.map((r) => getJSON(`img/${a.hash}/${r.id}`)))).filter(Boolean);
     ctx.unshift(entry);
   }
+  if (sources.length && ctx.length) ctx[ctx.length - 1].content += sourcesBlock(sources, found.q);
+  else if (wantResearch && ctx.length) ctx[ctx.length - 1].content += `\n\n[WEB SOURCES: nothing useful was found for "${found?.q || ""}". Say so, then answer from general knowledge and label it.]`;
   const hasImages = ctx.some((m) => m.images?.length);
   // Which models to try: the one picked (if it can do the job), then the usual chain. Images need Gemini.
   const opts = modelOptions();
@@ -1135,7 +1152,7 @@ async function chatSend(req) {
       const t = AbortSignal.timeout(left - 300);
       const signal = AbortSignal.any ? AbortSignal.any([t, stopper.signal]) : t;
       try {
-        const out = await streamProvider(o.provider, o.model, { system: agent ? agentSystem(agent) : CHAT_SYSTEM, messages: ctx, maxTokens: 2000, signal }, (x) => { got += x; onDelta(x); });
+        const out = await streamProvider(o.provider, o.model, { system: (agent ? agentSystem(agent) : CHAT_SYSTEM) + (wantResearch ? RESEARCH_NOTE.replace("${TODAY}", today()) : ""), messages: ctx, maxTokens: 2000, signal }, (x) => { got += x; onDelta(x); });
         return { provider: o.provider, model: o.model, text: out.text, cut: false };
       } catch (e) {
         if (e?.status === 404) await markDead(o.id);
@@ -1147,14 +1164,14 @@ async function chatSend(req) {
   }
   async function save(out) {
     const now = new Date().toISOString();
-    c.messages = [...history, { role: "assistant", content: out.text + (out.cut ? "\n\n_(The answer was cut off. Ask me to continue.)_" : out.stopped ? "\n\n_(Stopped.)_" : ""), model: `${out.provider}:${out.model}`, at: now }].slice(-CHAT_MSGS);
+    c.messages = [...history, { role: "assistant", content: out.text + (out.cut ? "\n\n_(The answer was cut off. Ask me to continue.)_" : out.stopped ? "\n\n_(Stopped.)_" : ""), model: `${out.provider}:${out.model}`, at: now, ...(sources.length ? { sources: sources.map(({ n, title, url, source, date }) => ({ n, title, url, source, date })) } : {}) }].slice(-CHAT_MSGS);
     c.updated_at = now;
     await setJSON(`chat/${a.hash}/${id}`, c);
     const list = ((await getJSON(`chats/${a.hash}`)) || []).filter((x) => x.id !== id);
     list.unshift({ id, title: c.title, updated_at: now, messages: c.messages.length, ...(c.agent ? { agent: c.agent } : {}) });
     for (const old of list.slice(CHAT_MAX)) await wipeChat(a.hash, old.id);
     await setJSON(`chats/${a.hash}`, list.slice(0, CHAT_MAX));
-    return { id, title: c.title, agent: c.agent || null, provider: out.provider, model: out.model, cut: out.cut, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes, message_count: c.messages.length, usage: { requests_today: s.used + 1, daily_limit: s.limit } };
+    return { id, title: c.title, agent: c.agent || null, provider: out.provider, model: out.model, cut: out.cut, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes, message_count: c.messages.length, usage: { requests_today: s.used + 1, daily_limit: s.limit, guest: !!a.rec?.guest }, ...(wantResearch ? { research: { used: rUsed + 1, limit: rLimit } } : {}) };
   }
 
   if (body?.stream) {
@@ -1163,9 +1180,9 @@ async function chatSend(req) {
       async start(ctrl) {
         const send = (o) => { if (!stopper.signal.aborted) try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`)); } catch {} };
         try {
-          send({ type: "start", id, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes });
+          send({ type: "start", id, links: links.map(({ url, ok, title, error }) => ({ url, ok, title, error })), images: imgRefs, notes, ...(wantResearch ? { sources: sources.map(({ n, title, url, source, date }) => ({ n, title, url, source, date })), research: { used: rUsed + 1, limit: rLimit } } : {}) });
           const out = await answer((t) => send({ type: "delta", text: t }));
-          if (!out) { await s.refund(1); send({ type: "error", code: "provider_error", message: "The models are busy right now. Try again in a few seconds." }); }
+          if (!out) { await s.refund(1); if (wantResearch) await setJSON(`research/${a.hash}/${today()}`, { count: rUsed }); send({ type: "error", code: "provider_error", message: "The models are busy right now. Try again in a few seconds." }); }
           else if (out.stopped && !out.text) { await s.refund(1); }
           else send({ type: "done", ...(await save(out)) });
         } catch { try { send({ type: "error", code: "server_error", message: "Something went wrong. Try again." }); } catch {} }
@@ -1189,6 +1206,131 @@ async function chatImage(req, id, iid) {
   return new Response(bin, { status: 200, headers: { "content-type": im.mime, "cache-control": "private, max-age=86400", ...CORS } });
 }
 
+
+
+// ---------- Guest mode ----------
+// People can try Chat and Agents without a wallet: one guest key per network per day, GUEST_DAILY_LIMIT messages.
+const guestLimit = () => Math.max(1, parseInt(env("GUEST_DAILY_LIMIT") || "5", 10) || 5);
+async function guestKey(req, ctx) {
+  const ip = await sha256(clientIp(req, ctx));
+  const slot = `guest/ip/${ip}/${today()}`;
+  const have = await getJSON(slot);
+  if (have?.key) { const rec = await getJSON(`key/${await sha256(have.key)}`); if (rec?.status === "active") return json({ key: have.key, guest: true, daily_limit: guestLimit() }); }
+  const key = newKey(), hash = await sha256(key);
+  await setJSON(`key/${hash}`, { guest: true, status: "active", created_at: new Date().toISOString(), prefix: key.slice(0, 12), ip });
+  await setJSON(slot, { key });
+  return json({ key, guest: true, daily_limit: guestLimit() }, 201);
+}
+const noGuest = (a, what) => (a.rec?.guest ? fail(403, "wallet_needed", `Connect a wallet to ${what}. Guest mode is for trying Chat.`) : null);
+
+// ---------- Research Mode ----------
+// Searches the web before answering and gives numbered sources. Uses Tavily when TAVILY_API_KEY is set,
+// otherwise Google News (RSS) and Wikipedia, which need no key.
+const researchLimitFor = async (a) => a.rec?.guest ? Math.max(0, parseInt(env("RESEARCH_GUEST_LIMIT") || "1", 10) || 0)
+  : holderActive(await holderRecord(a.hash)) ? Math.max(1, parseInt(env("RESEARCH_HOLDER_LIMIT") || "30", 10) || 30)
+  : Math.max(1, parseInt(env("RESEARCH_DAILY_LIMIT") || "3", 10) || 3);
+const xmlText = (t) => decodeEntities(String(t || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim());
+function searchQuery(text) {
+  let q = String(text || "").replace(/https?:\/\/\S+/g, " ").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  if (q.length > 120) q = (q.split(/(?<=[.?!])\s/)[0] || q).slice(0, 120);
+  return q;
+}
+async function googleNews(q, n = 6) {
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { "user-agent": "Mozilla/5.0 (compatible; HalcorBot/1.0; +https://halcor.tech)" } });
+  if (!r.ok) throw new Error(`news ${r.status}`);
+  const xml = await r.text();
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, n).map((m) => {
+    const it = m[1], get = (tag) => (it.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`)) || [])[1] || "";
+    const source = xmlText(get("source")); let title = xmlText(get("title"));
+    if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
+    const d = Date.parse(xmlText(get("pubDate")));
+    return { title, url: xmlText(get("link")), source: source || "Google News", date: isNaN(d) ? null : new Date(d).toISOString().slice(0, 10), snippet: "" };
+  }).filter((x) => x.title && x.url);
+}
+async function wikipedia(q) {
+  const s = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&srlimit=1&origin=*`, { signal: AbortSignal.timeout(3500), headers: { "user-agent": "HalcorBot/1.0 (https://halcor.tech)" } });
+  const top = (await s.json())?.query?.search?.[0]; if (!top) return [];
+  const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(top.title.replace(/ /g, "_"))}`, { signal: AbortSignal.timeout(3500), headers: { "user-agent": "HalcorBot/1.0 (https://halcor.tech)" } });
+  const d = await r.json();
+  if (!d?.extract) return [];
+  return [{ title: d.title, url: d.content_urls?.desktop?.page || `https://en.wikipedia.org/wiki/${encodeURIComponent(top.title)}`, source: "Wikipedia", date: null, snippet: d.extract.slice(0, 1200) }];
+}
+async function tavily(q) {
+  const r = await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(6000), headers: { "content-type": "application/json", authorization: `Bearer ${env("TAVILY_API_KEY")}` },
+    body: JSON.stringify({ query: q, max_results: 6, search_depth: "basic" }) });
+  if (!r.ok) throw new Error(`tavily ${r.status}`);
+  const d = await r.json();
+  return (d.results || []).map((x) => { let host = ""; try { host = new URL(x.url).hostname.replace(/^www\./, ""); } catch {}
+    return { title: str(x.title, 200) || x.url, url: x.url, source: host, date: x.published_date ? String(x.published_date).slice(0, 10) : null, snippet: str(x.content, 1200) || "" }; });
+}
+async function webSearch(text) {
+  const q = searchQuery(text); if (q.length < 2) return { q, sources: [] };
+  let sources = [];
+  if (env("TAVILY_API_KEY")) { try { sources = await tavily(q); } catch {} }
+  if (!sources.length) {
+    const [news, wiki] = await Promise.all([googleNews(q).catch(() => []), wikipedia(q).catch(() => [])]);
+    sources = [...news.slice(0, 6), ...wiki];
+  }
+  return { q, sources: sources.slice(0, 8).map((x, i) => ({ n: i + 1, ...x })) };
+}
+const sourcesBlock = (src, q) => `\n\n[WEB SOURCES: searched "${q}" on ${today()}]\n` + src.map((x) => `[${x.n}] ${x.title} (${x.source}${x.date ? `, ${x.date}` : ""})${x.snippet ? `\n${x.snippet}` : ""}`).join("\n") + "\n[END WEB SOURCES]";
+const RESEARCH_NOTE = `\n\nRESEARCH MODE: the user's last message includes WEB SOURCES found just now (today is ${"${TODAY}"}). Base your answer on them and cite them inline like [1] or [2][3]. News sources may give only a headline: say so when that is all you have, and never invent details. If the sources don't answer the question, say that clearly, then answer from general knowledge and label it as such. No price predictions or financial advice.`;
+
+
+// ---------- Halcor Pulse ----------
+// A short daily brief on Robinhood Chain and crypto news, written by AI from headlines with numbered sources.
+// Made on the first visit of each UTC day and kept, so everyone sees the same brief.
+const PULSE_QUERIES = ["Robinhood Chain", "Robinhood crypto", "tokenized stocks", "crypto market"];
+const PULSE_SYSTEM = "You are Halcor Pulse, a neutral daily news brief about Robinhood Chain, tokenized stocks and crypto. Write in English from the HEADLINES only. Format exactly:\nHEADLINE: one line, under 90 characters, no emoji\nThen 5 bullet points starting with '- ', each one clear sentence that cites its source like [3].\nThen a line 'Why it matters:' followed by two sentences.\nRules: only facts that the headlines state; if a headline is unclear, leave it out; no price predictions, no financial advice, no hype words.";
+async function pulseMake(day) {
+  const lists = await Promise.all(PULSE_QUERIES.map((q) => googleNews(q, 8).catch(() => [])));
+  const seen = new Set(), items = [], cutoff = Date.now() - 3 * 86400000;
+  for (const it of lists.flat()) {
+    const k = it.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").slice(0, 60);
+    if (seen.has(k) || (it.date && Date.parse(it.date) < cutoff)) continue;
+    seen.add(k); items.push(it);
+  }
+  items.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
+  const sources = items.slice(0, 14).map((x, i) => ({ n: i + 1, title: x.title, url: x.url, source: x.source, date: x.date }));
+  if (sources.length < 3) throw new Error("not enough news");
+  const prompt = `Today is ${day}. HEADLINES:\n` + sources.map((x) => `[${x.n}] ${x.title} (${x.source}${x.date ? `, ${x.date}` : ""})`).join("\n");
+  let text = "", lastErr;
+  const provs = configured(), pref = (env("DEFAULT_PROVIDER") || "groq").toLowerCase();
+  for (const p of provs.includes(pref) ? [pref, ...provs.filter((x) => x !== pref)] : provs) {
+    for (const m of [modelFor(p), ...fallbackModels(p)].filter((m) => !/gemini-3/i.test(m)).slice(0, 2)) {
+      try { const out = await callProvider(p, m, { system: PULSE_SYSTEM, messages: [{ role: "user", content: prompt }], maxTokens: 700, temperature: 0.2, signal: AbortSignal.timeout(9000) }); text = out.text || ""; if (text) break; }
+      catch (e) { lastErr = e; }
+    }
+    if (text) break;
+  }
+  if (!text) throw lastErr || new Error("no model");
+  const hm = text.match(/HEADLINE:\s*(.+)/i);
+  const title = (hm ? hm[1] : "Today on Robinhood Chain").replace(/[*_#]/g, "").trim().slice(0, 120);
+  const body = text.replace(/HEADLINE:.*\n?/i, "").replace(/\*{0,2}Why it matters:\*{0,2}/i, "**Why it matters:**").trim();
+  return { day, title, body, sources, generated_at: new Date().toISOString() };
+}
+async function pulseGet(req) {
+  const u = new URL(req.url);
+  let day = u.searchParams.get("day") || today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today()) day = today();
+  let p = await getJSON(`pulse/${day}`);
+  const index = (await getJSON("pulse/index")) || [];
+  if (!p && day === today()) {
+    const lock = await getJSON(`pulse/lock/${day}`);
+    if (lock && Date.now() - lock.at < 45000) return json({ day, pending: true, days: index }, 202);
+    await setJSON(`pulse/lock/${day}`, { at: Date.now() });
+    try {
+      p = await pulseMake(day);
+      await setJSON(`pulse/${day}`, p);
+      const idx = [{ day, title: p.title }, ...index.filter((x) => x.day !== day)].slice(0, 60);
+      await setJSON("pulse/index", idx);
+      return json({ ...p, days: idx });
+    } catch { await setJSON(`pulse/lock/${day}`, { at: 0 }); return fail(503, "pulse_unavailable", "Today's Pulse couldn't be written yet. Try again in a minute."); }
+  }
+  if (!p) return fail(404, "not_found", "There is no Pulse for that day.");
+  return json({ ...p, days: index });
+}
 
 // ---------- Custom AI agents ----------
 // An agent is a name, a short description, instructions and an optional model. Anyone signed in can make up to
@@ -1237,6 +1379,7 @@ async function agentsMine(req) {
 }
 async function agentSave(req, id) {
   const a = await authKey(req); if (a.error) return a.error;
+  { const g = noGuest(a, "create agents"); if (g) return g; }
   await loadDeadModels();
   const body = await readBody(req);
   const c = cleanAgent(body, modelOptions()); if (c.err) return fail(400, "bad_agent", c.err);
@@ -1284,6 +1427,7 @@ async function agentGet(req, id) {
 }
 async function agentReport(req, id, ctx) {
   const a = await authKey(req); if (a.error) return a.error;
+  { const g = noGuest(a, "report agents"); if (g) return g; }
   const g = await getAgent(id);
   if (!g || g.deleted) return fail(404, "not_found", "Agent not found.");
   const body = await readBody(req);
@@ -1297,6 +1441,7 @@ async function agentReport(req, id, ctx) {
 // (and Halcor's official ones) can be remixed, because remixing reveals the instructions.
 async function agentRemix(req, id) {
   const a = await authKey(req); if (a.error) return a.error;
+  { const g = noGuest(a, "remix agents"); if (g) return g; }
   const src = await getAgent(id);
   const mine = src && src.owner === a.hash;
   if (!src || src.deleted || (!mine && (!src.public || src.hidden))) return fail(404, "not_found", "Agent not found.");
@@ -1565,6 +1710,8 @@ export default async (req, ctx) => {
     { const m = path.match(/^\/api\/v1\/chats\/([0-9a-f]{18})\/img\/([0-9a-f]{18})$/); if (m && req.method === "GET") return await chatImage(req, m[1], m[2]); }
     if (path.startsWith("/api/v1/chats/") && req.method === "GET") return await chatGet(req, path.slice("/api/v1/chats/".length));
     if (path.startsWith("/api/v1/chats/") && req.method === "DELETE") return await chatDelete(req, path.slice("/api/v1/chats/".length));
+    if (path === "/api/v1/guest" && req.method === "POST") return await guestKey(req, ctx);
+    if (path === "/api/v1/pulse" && req.method === "GET") return await pulseGet(req);
     if (path === "/api/v1/agents" && req.method === "GET") return await agentsMine(req);
     if (path === "/api/v1/agents" && req.method === "POST") return await agentSave(req, null);
     if (path === "/api/v1/agents/public" && req.method === "GET") return await agentsGallery(req);
